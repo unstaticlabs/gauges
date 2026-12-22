@@ -276,3 +276,33 @@ without `--dry-run`.
 ## Add a package
 
 Use `npx expo install <package>`, not `npm install`. The Expo command picks the version that matches the Expo SDK.
+
+## Firebase override
+
+`package.json` has an `overrides` entry that makes
+`@react-native-firebase/app` use the same `firebase` package as the app:
+
+```json
+"overrides": {
+  "@react-native-firebase/app": { "firebase": "$firebase" }
+}
+```
+
+`@react-native-firebase/app` pins an exact `firebase` version for its web
+fallback. Up to 27.2.0, that version is below 13.5.0, and it brings a
+second copy of Firebase with `@grpc/grpc-js` 1.9.x, which has known
+advisories (GHSA-m9gg-hp2v-232j, GHSA-f596-whhp-79r4). The override
+removes that copy. The app itself does not use the web fallback: the
+website uses `firebase` directly, and iOS and Android use the native SDKs.
+
+npm applies a change of the override only when it resolves the package
+again. To update the lock file after you change the override, name the
+package and its current version:
+
+```sh
+npm install @react-native-firebase/app@<version> --package-lock-only --ignore-scripts
+```
+
+Remove the override when `@react-native-firebase/app` pins `firebase`
+13.5.0 or later. The test `scripts/__tests__/lockfile.test.mjs` fails if an
+old `@grpc/grpc-js` comes back into a lock file.

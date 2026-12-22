@@ -28,7 +28,7 @@
     "expo-splash-screen": "~58.0.14",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
-    "firebase": "^13.3.0",
+    "firebase": "^13.5.0",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -50,6 +50,11 @@
     "jest": "^30.5.2",
     "jest-expo": "^58.0.14",
     "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "@react-native-firebase/app": {
+      "firebase": "$firebase"
+    }
   },
   "scripts": {
     "start": "expo start",
