@@ -53,8 +53,9 @@ With no config, the app runs in demo mode: it uses the demo project
 ```
 
 The tests in `backend/` start their own emulators with a `demo-` project
-ID. The CI workflow (`.github/workflows/ci.yml`) runs the same checks on
-each pull request and on each push to `master`. It deploys nothing.
+ID. The CI workflow (`.github/workflows/ci.yml`) runs the same checks and
+builds the web site (`npx expo export --platform web`) on each pull
+request and on each push to `master`. It deploys nothing.
 
 ## Use your own Firebase project
 
