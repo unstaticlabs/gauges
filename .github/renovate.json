@@ -1,0 +1,10 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "packageRules": [
+    {
+      "description": "react and react-dom must have the same version: update them in one pull request.",
+      "matchPackageNames": ["react", "react-dom"],
+      "groupName": "react"
+    }
+  ]
+}
