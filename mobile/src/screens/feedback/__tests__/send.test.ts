@@ -42,7 +42,7 @@ function request(reference = uuid()): FeedbackRequest {
 }
 
 const send = (req: FeedbackRequest, url = server.url, timeoutMs = 30_000) =>
-  sendFeedback({ url, proof: PROOF, request: req, fetch: nodeFetch, timeoutMs });
+  sendFeedback({ url, getProof: async () => PROOF, request: req, fetch: nodeFetch, timeoutMs });
 
 /** One attempt as the form runs it: prepare, send, and read the answer. */
 async function attempt(form: FormState, url = server.url): Promise<FormState> {
@@ -175,8 +175,8 @@ describe('each answer leads to its outcome (AC4)', () => {
   });
 });
 
-describe('the request (R1, R9)', () => {
-  it('is one POST with the sign-in proof, JSON, and no cookie', async () => {
+describe('the request: one POST, and the proof to the configured address only', () => {
+  it('is one POST with the sign-in proof and JSON', async () => {
     const req = request();
     await send(req);
     expect(server.received).toHaveLength(1);
@@ -184,8 +184,19 @@ describe('the request (R1, R9)', () => {
     expect(received.method).toBe('POST');
     expect(received.authorization).toBe(`Bearer ${PROOF}`);
     expect(received.contentType).toBe('application/json');
-    expect(received.cookie).toBe(false);
     expect(received.body).toBe(req.body);
+  });
+
+  it('asks the platform to send no cookie and to follow no redirect', async () => {
+    // Node.js never sends cookies, so the test reads what the app asks for.
+    const inits: RequestInit[] = [];
+    const recording: typeof fetch = (input, init) => {
+      if (init) inits.push(init);
+      return nodeFetch(input, init);
+    };
+    await sendFeedback({ url: server.url, getProof: async () => PROOF, request: request(), fetch: recording });
+    expect(inits).toHaveLength(1);
+    expect(inits[0]).toMatchObject({ method: 'POST', credentials: 'omit', redirect: 'manual' });
   });
 
   it.each([301, 302, 303, 307, 308])('treats a redirect (%i) as "Could not send", and does not follow it', async (code) => {
@@ -202,6 +213,16 @@ describe('the request (R1, R9)', () => {
       await redirect.close();
       await target.close();
     }
+  });
+
+  it('the example service refuses the same reference with other bytes', async () => {
+    const req = request();
+    expect(await send(req)).toBe('sent');
+    const other = { ...req, body: req.body.replace('did not turn red', 'turned red too early') };
+    expect(other.body).not.toBe(req.body);
+    expect(await send(other)).toBe('failed');
+    expect(server.received.map((r) => r.status)).toEqual([201, 409]);
+    expect(server.messages.get(req.reference)?.body).toBe(req.body);
   });
 
   it.each(['unavailable', 'rate-limited'] as const)('never retries by itself (%s)', async (mode) => {
@@ -264,8 +285,7 @@ describe('the line before Send never names less than the proof that leaves', () 
 
     // Online again, the user taps Send: the proof is read and leaves.
     const req = request();
-    const proof = await signInProof();
-    expect(await sendFeedback({ url: server.url, proof, request: req, fetch: nodeFetch })).toBe('sent');
+    expect(await sendFeedback({ url: server.url, getProof: signInProof, request: req, fetch: nodeFetch })).toBe('sent');
 
     const received = server.received[0].authorization!.replace(/^Bearer /, '');
     expect(namesAll(lineBeforeSend, claimsOf(received))).toEqual([]);
@@ -286,5 +306,47 @@ describe('the line before Send never names less than the proof that leaves', () 
         }
       }
     }
+  });
+});
+
+describe('the sign-in proof, between the tap and the request', () => {
+  const sendWith = (getProof: () => Promise<string>, timeoutMs = 30_000, onProof?: (proof: string) => void) =>
+    sendFeedback({ url: server.url, getProof, onProof, request: request(), fetch: nodeFetch, timeoutMs });
+
+  it('no network to read the proof: offline, and nothing leaves', async () => {
+    const outcome = await sendWith(() => Promise.reject(Object.assign(new Error('network'), { code: 'unavailable' })));
+    expect(outcome).toBe('offline');
+    expect(server.received).toHaveLength(0);
+  });
+
+  it('no signed-in user: failed, and nothing leaves', async () => {
+    const outcome = await sendWith(() => Promise.reject(Object.assign(new Error('signed out'), { code: 'unauthenticated' })));
+    expect(outcome).toBe('failed');
+    expect(server.received).toHaveLength(0);
+  });
+
+  it('a proof that never comes counts in the 30-second limit: failed, and nothing leaves', async () => {
+    const outcome = await sendWith(() => new Promise<string>(() => undefined), 300);
+    expect(outcome).toBe('failed');
+    expect(server.received).toHaveLength(0);
+  });
+
+  it('a slow proof and a slow answer share one limit', async () => {
+    server.setMode('slow');
+    const slowProof = () => new Promise<string>((resolve) => setTimeout(() => resolve(PROOF), 200));
+    const started = Date.now();
+    expect(await sendWith(slowProof, 400)).toBe('failed');
+    expect(Date.now() - started).toBeLessThan(1_500);
+  });
+
+  it('hands the proof to the form before the request leaves', async () => {
+    const seen: number[] = [];
+    expect(
+      await sendWith(async () => PROOF, 30_000, (proof) => {
+        expect(proof).toBe(PROOF);
+        seen.push(server.received.length);
+      }),
+    ).toBe('sent');
+    expect(seen).toEqual([0]);
   });
 });

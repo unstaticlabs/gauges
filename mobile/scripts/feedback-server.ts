@@ -20,7 +20,7 @@
  *
  * | Mode | What the server does with a valid request |
  * |---|---|
- * | `created` | Keeps it and answers 201 `created`. The same reference again gets 200 `duplicate`. |
+ * | `created` | Keeps it and answers 201 `created`. The same reference with the same bytes gets 200 `duplicate`; with other bytes, 409 `conflict`. |
  * | `drop-first` | Keeps the first new message, then closes the connection with no answer. Then as `created`. |
  * | `rate-limited` | Answers 429. |
  * | `unavailable` | Answers 503, as a service that is turned off. |
@@ -216,10 +216,12 @@ export function startFeedbackServer(options: FeedbackServerOptions = {}): Promis
       if (mode === 'rate-limited') return answer(429, { status: 'rate_limited' });
 
       const { reference } = parsed as { reference: string };
-      const known = messages.has(reference);
-      if (!known) {
-        messages.set(reference, { body: record.body, hash: createHash('sha256').update(record.body).digest('hex') });
-      }
+      const hash = createHash('sha256').update(record.body).digest('hex');
+      const kept = messages.get(reference);
+      // A reference names one content: the same reference with other bytes is not a second try.
+      if (kept && kept.hash !== hash) return answer(409, { status: 'conflict' });
+      const known = kept !== undefined;
+      if (!known) messages.set(reference, { body: record.body, hash });
       const result = known ? { status: 200, json: { status: 'duplicate', reference } } : { status: 201, json: { status: 'created', reference } };
 
       if (mode === 'drop-first' && !known && !dropped) {

@@ -140,7 +140,7 @@ describe('each answer leads to its state, and the draft stays (AC4)', () => {
   });
 });
 
-describe('Send (R1)', () => {
+describe('Send: one request for each tap', () => {
   it('is off with an empty message, or a message of spaces', () => {
     const next = references();
     expect(canSend(openForm(next))).toBe(false);

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, type HostInstance, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DataError, FEEDBACK_URL, getRepository } from '@/data';
+import { FEEDBACK_URL, getRepository } from '@/data';
 import { errorMessage, t } from '@/i18n';
 import { useSession, useToast } from '@/state';
 import { Button, Icon, TextField, TOUCH_TARGET } from '@/ui/components';
@@ -29,7 +29,7 @@ import {
   MESSAGE_MAX_LENGTH,
   MESSAGE_WARN_AT,
 } from './request';
-import { sendFeedback, type SendOutcome } from './send';
+import { sendFeedback } from './send';
 import { useAnnouncer } from './useAnnouncer';
 
 const MAX_WIDTH = 640;
@@ -121,15 +121,14 @@ function FeedbackForm({ url }: { url: string }) {
     if (next === form || !next.prepared) return;
     sending.current = true;
     setForm(next);
-    let outcome: SendOutcome;
-    try {
-      // The proof goes to the configured address only, and stays in this function.
-      const token = await getRepository().signInProof();
-      takeProof(token);
-      outcome = await sendFeedback({ url, proof: token, request: next.prepared, fetch: (input, init) => fetch(input, init) });
-    } catch (error) {
-      outcome = error instanceof DataError && error.code === 'unavailable' ? 'offline' : 'failed';
-    }
+    // The proof goes to the configured address only, and stays inside `sendFeedback`.
+    const outcome = await sendFeedback({
+      url,
+      getProof: () => getRepository().signInProof(),
+      onProof: takeProof,
+      request: next.prepared,
+      fetch: (input, init) => fetch(input, init),
+    });
     sending.current = false;
     if (mounted.current) setForm((current) => finishSending(current, outcome, randomUUID));
   };
