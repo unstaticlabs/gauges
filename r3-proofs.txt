@@ -1,0 +1,97 @@
+Proofs after the second review: commit 7ff932b on feat/screenshot-markup.
+For each rule: the test fails before the change, passes after it, and fails again when the rule is broken.
+Demo data only. Run in mobile/ with: npx jest <test file>.
+
+===== BEFORE (the code of 6d136c0) =====
+--- Point 1: phoneMerge.test.ts, with the order of 6d136c0 (the view cleared on the promise of queue.run, so also for the refused call)
+  ● createPhoneMerge › keeps the running merge when it refuses a second one before the image loads
+    Expected: 1
+    Received: undefined
+  ● createPhoneMerge › keeps the running merge when it refuses a second one between the load and the snapshot
+    Received promise rejected instead of resolved
+    Rejected to value: [MergeCancelledError: The merge was cancelled.]
+Tests:       2 failed, 2 passed, 4 total
+--- Points 2 and 3: discardImage.test.ts on discardImage.ts and pickedCopy.ts of 6d136c0
+  ● discardPickedImage › answers false, and deletes nothing, for a file of the device that is not a copy of the picker
+    Expected: false
+    Received: true
+  ● clearPickedImages › empties the folder of the picker and answers 0
+    TypeError: (0 , _discardImage.countPickedImages) is not a function
+  ● clearPickedImages › never deletes a file outside the folder of the picker
+    TypeError: (0 , _discardImage.clearPickedImages) is not a function
+  ● clearPickedImages › leaves, and counts, what is not a simple copy of the picker
+    TypeError: (0 , _discardImage.clearPickedImages) is not a function
+  ● clearPickedImages › answers 0 when the folder does not exist
+    TypeError: (0 , _discardImage.clearPickedImages) is not a function
+Tests:       5 failed, 2 passed, 7 total
+--- Small point, the name rule: pickedCopy.test.ts (isPickerCopy cases) on pickedCopy.ts of 6d136c0
+  ● isPickerCopy › never takes another file for the copy
+    Expected: false
+    Received: true
+Tests:       1 failed, 2 skipped, 1 passed, 4 total
+--- Point 4: mergeGuards.test.ts on mergeGuards.ts of 6d136c0 (no size for iOS)
+  ● snapshotTarget › asks Android for the pixels of the file
+    TypeError: (0 , _mergeGuards.snapshotTarget) is not a function
+  ● snapshotTarget › asks iOS for points that give back exactly the pixels, at each size up to 1,600 and each scale
+    TypeError: (0 , _mergeGuards.snapshotTarget) is not a function
+  ● snapshotTarget › gives iOS the size in double precision, not the single precision of the layout
+    TypeError: (0 , _mergeGuards.snapshotTarget) is not a function
+Tests:       3 failed, 8 passed, 11 total
+
+===== AFTER (7ff932b) =====
+Tests:       56 passed, 56 total
+
+===== RULE BROKEN AGAIN =====
+--- Point 1: the view cleared on the promise of queue.run (the refused call clears it)
+  ● createPhoneMerge › keeps the running merge when it refuses a second one before the image loads
+    Expected: 1
+    Received: undefined
+  ● createPhoneMerge › keeps the running merge when it refuses a second one between the load and the snapshot
+    Received promise rejected instead of resolved
+    Rejected to value: [MergeCancelledError: The merge was cancelled.]
+Tests:       2 failed, 2 passed, 4 total
+--- Point 2a: the folder is emptied without the path rule
+  ● clearPickedImages › leaves, and counts, what is not a simple copy of the picker
+    Expected: 2
+    Received: 1
+Tests:       1 failed, 6 passed, 7 total
+--- Point 2b: the folder of the picker is the cache itself
+  ● clearPickedImages › answers 0 when the folder does not exist
+  ● clearPickedImages › empties the folder of the picker and answers 0
+  ● clearPickedImages › leaves, and counts, what is not a simple copy of the picker
+  ● clearPickedImages › never deletes a file outside the folder of the picker
+  ● discardPickedImage › answers false, and deletes nothing, for a file of the device that is not a copy of the picker
+  ● discardPickedImage › answers true when there is no file of the device to delete
+  ● discardPickedImage › deletes the copy of the picker and answers true
+  ● isPickerCopy › knows the copy that the photo picker writes in the cache of the app
+  ● isPickerCopy › never takes another file for the copy
+  ● pickerFolder › is the folder ImagePicker of the cache, never the cache itself
+Tests:       10 failed, 1 passed, 11 total
+--- Point 3: an unknown file: path answers true
+  ● discardPickedImage › answers false, and deletes nothing, for a file of the device that is not a copy of the picker
+    Expected: false
+    Received: true
+Tests:       1 failed, 6 passed, 7 total
+--- Point 4: iOS gets the size of the layout, in single precision
+  ● snapshotTarget › asks iOS for points that give back exactly the pixels, at each size up to 1,600 and each scale
+    Expected: 1
+    Received: 1.0000000298023224
+  ● snapshotTarget › gives iOS the size in double precision, not the single precision of the layout
+    Expected: 740
+    Received: 740.0000152587891
+Tests:       2 failed, 9 passed, 11 total
+--- Small point: the name rule of 6d136c0 (no plain slash only)
+  ● isPickerCopy › never takes another file for the copy
+    Expected: false
+    Received: true
+Tests:       1 failed, 3 passed, 4 total
+--- Small point: no clamp on the right edge
+  ● positions › keeps the margin of a mask inside the image
+    - Expected  - 1
+    + Received  + 1
+Tests:       1 failed, 18 passed, 19 total
+--- Small point: no clamp on the top edge
+  ● positions › keeps the margin of a mask inside the image
+    - Expected  - 2
+    + Received  + 2
+Tests:       1 failed, 18 passed, 19 total
