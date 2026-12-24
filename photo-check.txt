@@ -1,0 +1,8 @@
+PASS  format: JPEG
+PASS  long side <= 1600: 1600 x 1200
+PASS  never enlarged: source 4032 x 3024
+PASS  ratio kept (<= 1 px): 1.33333 vs 1.33333
+PASS  bytes <= 1,000,000: 756539 bytes
+PASS  no EXIF (APP1) or XMP block; APP2 only for a color profile: segments E0 E2 DB DB C0 C4 C4 C4 C4 SOS
+PASS  color profile tags are the fixed tags of the sRGB profile, not of the photo: {"ICC-header:ProfileDateTime": "2016:01:01 00:00:00", "ICC-header:DeviceModel": "", "ICC-header:ProfileCreator": "", "ICC_Profile:ProfileDescription": "sRGB"}
+PASS  no date, device, or location tag (exiftool): none
