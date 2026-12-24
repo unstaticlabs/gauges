@@ -1,0 +1,66 @@
+Proofs of the third pass of the screenshot upload, at ab27f8c (three commits on top of e4d07fb).
+Demo data only: the web build on the local emulators (project demo-gauges), the example feedback
+service, and the made-up screenshot of 1170 x 2532 pixels with a green block around a demo address.
+
+== 1. The mask: the produced file, measured before any change of the code (at e4d07fb)
+
+The green block of the demo image, in pixels of the image: x 100 to 1070, y 1400 to 1700 (its last
+full column is 1070 and its last full row is 1700; the JPEG of the demo adds one pale green pixel
+on each side: x 99 and 1071, y 1399 and 1701).
+
+The rectangle of the earlier demo, as drawn by the test browser at 390 x 844: x 99.4 to 1066.8,
+y 1399.0 to 1699.6. The browser gives the pointer in whole CSS pixels, and one CSS pixel of the
+mark-up screen is about 3.9 pixels of the image there, so the rectangle stopped about 4 pixels short
+of the block on the right.
+
+The produced file (the web merge, 739 x 1600, 52,626 bytes): the mask covers x 60 to 675 and
+y 882 to 1075 in pixels of the file (x 95.0 to 1070.3, y 1395.8 to 1702.8 in pixels of the image).
+Next to the mask, in the file:
+  left:   no green (tint 0)
+  top:    no green (tint 0)
+  bottom: no green (tint 4 to 5 at most, JPEG noise; the pixel at 1076 is 253,253,253)
+  right:  a line of the block, 1 to 2 pixels of the file wide, along the whole height of the mask:
+          x 676 = (177, 227, 174), x 677 = (219, 255, 215), x 678 = (245, 255, 248), x 679 white.
+So the earlier demo rectangle did not cover the whole block, and the preview showed it truly.
+The demo now draws the mask from (70, 1370) to (1100, 1730), about 30 pixels beyond the block on
+each side. Its file (739 x 1600, 52,556 bytes): no green next to any of the four edges (tint 0).
+
+== 2. The mask on screen hides what the file hides, never more
+
+Test: src/screens/feedback/__tests__/markup.test.ts, "the mask on screen" (13 tests: 5 image sizes,
+smaller than 1,600 pixels, 1170 x 2532, landscape 2880 x 1800, and two odd sizes; 300 masks each;
+each try of ENCODE_STEPS).
+Before the change: TypeError: (0 , _markup.toScreenMarks) is not a function (13 tests fail).
+Broken on purpose, then restored:
+  * the margin of the last, smallest try (too large): 11 failed, 21 passed, 32 total
+  * the margin of today (toPixelMarks on the picked image): 8 failed, 24 passed, 32 total;
+    on 750 x 1334 and 1601 x 333 it even hides more than the file at a later try
+  * the mask of the first try, with its rounding to whole pixels: 10 failed, 22 passed, 32 total
+
+The file does not change by one byte: the same demo gestures give the same file before and after
+the change, SHA-256 d76c01171805dcce2464894a57103798efc1ebea04188800d60f205a312f84ad (web merge).
+Both merges still draw toPixelMarks(marks, size); MASK_MARGIN stays 2.
+
+On screen, image 02 at 390 x 844 light: the green tint of the pixels next to the mask was 142 on the
+right and 38 at the bottom before; it is 0 on each side now (390 x 844 and 1440 x 900, light).
+
+== 3. "Remove the screenshot" under "too large"
+
+Test: src/screens/feedback/__tests__/removeScreenshot.test.ts (9 tests).
+Before the change: Cannot find module '../removeScreenshot'.
+Broken on purpose, then restored:
+  * the button also after "Could not prepare your screenshot": 1 failed
+  * "too large" stays after the removal: 3 failed
+  * Send without a message: 1 failed
+  * the copy of the image not deleted: 4 failed
+  * the copy deleted twice: 3 failed
+  * no question before the removal: 2 failed
+
+In the test browser, at 390 x 844 and 320 x 568, light and dark:
+  too large: the error, "Remove the screenshot", and Send are in one frame; Send is off.
+  After a tap and "OK" on "Remove the screenshot?": no error, no button, no screenshot line in the
+  list, Send is on (the message has text), and the focus is on Send.
+
+== Checks at ab27f8c
+mobile: lint clean, typecheck clean, Jest 52 suites / 553 tests pass, 72 script tests pass.
+backend: typecheck clean, 4 suites / 144 tests pass on the demo-gauges emulators.
