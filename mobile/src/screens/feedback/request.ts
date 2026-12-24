@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 
-import { type ProofContents, proofText } from './proof';
+import { type ProofContents, proofText, proofTitle } from './proof';
 
 /**
  * The request of the feedback form. One object, `FeedbackRequest`, gives
@@ -147,6 +147,6 @@ export function leavesYourPhone(request: FeedbackRequest, proof: ProofContents):
       ? { key: 'support_code', fields: ['include_account_id'], text: t.feedback.item.supportCode }
       : { key: 'support_code', fields: [], text: t.feedback.item.noSupportCode },
   );
-  items.push({ key: 'sign_in_proof', fields: [], title: t.feedback.item.proof, text: proofText(proof) });
+  items.push({ key: 'sign_in_proof', fields: [], title: proofTitle(proof), text: proofText(proof) });
   return items;
 }

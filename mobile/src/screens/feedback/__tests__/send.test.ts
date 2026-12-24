@@ -8,8 +8,12 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import type { AuthUser } from '@/data';
+
 import { type FeedbackServer, startFeedbackServer } from '../../../../scripts/feedback-server';
+import { claimsOf, GOOGLE_AND_APPLE, token } from '../__testSupport__/proofTokens';
 import { editDraft, finishSending, type FormState, openForm, startSending } from '../draft';
+import { proofText, readProof, shownProof } from '../proof';
 import { buildFeedbackRequest, type FeedbackRequest } from '../request';
 import { sendFeedback } from '../send';
 
@@ -205,5 +209,81 @@ describe('the request (R1, R9)', () => {
     server.setMode('created');
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(server.received).toHaveLength(1);
+  });
+});
+
+/**
+ * `true` when the text names each fact of the proof: each login, each
+ * address (or "the email address of each login"), the name, the photo, and
+ * the account number of each login.
+ */
+function namesAll(text: string, claims: Record<string, unknown>): string[] {
+  const missing: string[] = [];
+  const firebase = claims.firebase as { identities?: Record<string, unknown[]> };
+  const identities = firebase.identities ?? {};
+  const logins = [
+    ['google.com', 'Google'],
+    ['apple.com', 'Apple'],
+  ].filter(([id]) => (identities[id] ?? []).length > 0);
+  for (const [, login] of logins) {
+    if (!new RegExp(`your (\\w+ and )?${login}( and \\w+)? logins? (can )?shares?`).test(text)) missing.push(`login ${login}`);
+    if (!new RegExp(`your (\\w+ and )?${login}( and \\w+)? account numbers?`).test(text)) missing.push(`account number ${login}`);
+  }
+  const emails = [claims.email, ...((identities.email as string[]) ?? [])].filter((e): e is string => typeof e === 'string');
+  for (const email of emails) {
+    if (!text.toLowerCase().includes(email.toLowerCase()) && !text.includes('the email address of each login')) missing.push(email);
+  }
+  if (claims.name && !text.includes('your name')) missing.push('name');
+  if (claims.picture && !text.includes('a link to your profile photo')) missing.push('photo');
+  return missing;
+}
+
+describe('the line before Send never names less than the proof that leaves', () => {
+  const session: AuthUser = {
+    uid: GOOGLE_AND_APPLE.user_id,
+    isAnonymous: false,
+    logins: [
+      { provider: 'google', email: 'sam@example.com' },
+      { provider: 'apple', email: null },
+    ],
+    displayName: 'Sam Démo',
+  };
+
+  it('the read fails when the form opens, and works at Send', async () => {
+    // The form opens offline with an old proof: the read fails.
+    let reads = 0;
+    const signInProof = async () => {
+      reads += 1;
+      if (reads === 1) throw new Error('offline');
+      return token(GOOGLE_AND_APPLE);
+    };
+    const read = await signInProof().then(readProof, () => null);
+    expect(read).toBeNull();
+    const lineBeforeSend = proofText(shownProof(read, session));
+
+    // Online again, the user taps Send: the proof is read and leaves.
+    const req = request();
+    const proof = await signInProof();
+    expect(await sendFeedback({ url: server.url, proof, request: req, fetch: nodeFetch })).toBe('sent');
+
+    const received = server.received[0].authorization!.replace(/^Bearer /, '');
+    expect(namesAll(lineBeforeSend, claimsOf(received))).toEqual([]);
+    // Then the line names exactly the proof that was read.
+    expect(proofText(shownProof(readProof(received), session))).toBe(proofText(readProof(received)!));
+  });
+
+  it('holds for each proof that this session can send', () => {
+    const lineBeforeSend = proofText(shownProof(null, session));
+    const providers = [{ 'google.com': ['g'] }, { 'apple.com': ['a'] }, { 'google.com': ['g'], 'apple.com': ['a'] }];
+    const extras = [{}, { name: 'Sam' }, { picture: 'https://example.com/p.png' }, { name: 'Sam', picture: 'https://example.com/p.png' }];
+    const emails = [{}, { email: 'sam@example.com' }, { email: 'k7p2x9@privaterelay.appleid.com' }];
+    for (const identities of providers) {
+      for (const extra of extras) {
+        for (const email of emails) {
+          const claims = { ...extra, ...email, firebase: { identities, sign_in_provider: 'google.com' }, sub: 'u' };
+          expect({ claims, missing: namesAll(lineBeforeSend, claims) }).toEqual({ claims, missing: [] });
+        }
+      }
+    }
   });
 });

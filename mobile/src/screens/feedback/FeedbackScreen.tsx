@@ -15,7 +15,7 @@ import { fonts, useTheme } from '@/ui/theme';
 
 import { Section } from '../Section';
 import { canSend, editDraft, finishSending, type FormState, type FormStatus, openForm, startSending } from './draft';
-import { guessProof, type ProofContents, readProof } from './proof';
+import { type ProofContents, readProof, shownProof } from './proof';
 import {
   buildFeedbackRequest,
   EMAIL_MAX_LENGTH,
@@ -55,7 +55,13 @@ export function FeedbackScreen() {
   return <FeedbackForm url={FEEDBACK_URL} />;
 }
 
-/** The contents of the sign-in proof, read from the token. Only this summary stays, never the token. */
+/**
+ * The contents of the sign-in proof, read from the token. Only this summary
+ * stays, never the token. Before the token is read, the line is the
+ * estimate of the session, which names all that each login can share. Once
+ * read (when the form opens, or at Send), the line names the token, and it
+ * never goes back to the estimate.
+ */
 function useProofContents(): [ProofContents, (token: string) => void] {
   const { user } = useSession();
   const [read, setRead] = useState<ProofContents | null>(null);
@@ -72,13 +78,13 @@ function useProofContents(): [ProofContents, (token: string) => void] {
         if (live && contents) setRead(contents);
       })
       .catch(() => {
-        // Offline with an old token: the line uses the session user until a send reads the token.
+        // Offline with an old token: the line stays the estimate until Send reads the token.
       });
     return () => {
       live = false;
     };
   }, [user?.uid]);
-  return [read ?? guessProof(user), take];
+  return [shownProof(read, user), take];
 }
 
 function FeedbackForm({ url }: { url: string }) {

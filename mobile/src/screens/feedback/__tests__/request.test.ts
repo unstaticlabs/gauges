@@ -11,7 +11,15 @@ import {
 
 const REFERENCE = '0b6f3a52-6f0e-4c71-9a3e-1d2c3b4a5f60';
 const CONTEXT = { appVersion: '2.0.0', platform: 'ios' as const };
-const PROOF: ProofContents = { provider: 'google', email: 'sam@example.com', name: true, picture: false, providerAccount: true };
+const PROOF: ProofContents = {
+  source: 'token',
+  logins: ['google'],
+  emails: ['sam@example.com'],
+  unknownEmail: false,
+  name: true,
+  picture: false,
+  accounts: ['google'],
+};
 
 const draft = (patch: Partial<FeedbackDraft> = {}): FeedbackDraft => ({
   kind: 'problem',
