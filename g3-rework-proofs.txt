@@ -1,0 +1,43 @@
+Proofs of the rework of the screenshot upload, at d20741e.
+Each rule was broken on purpose in the code, the two test files ran, then the code was restored.
+Tests: src/screens/feedback/__tests__/pick.test.ts and submit.test.ts (14 tests).
+
+Before the change (pick.ts missing): Cannot find module '../pick' from 'src/screens/feedback/__tests__/pick.test.ts'
+After the change: Tests:       14 passed, 14 total
+
+=== M1 canSend ignores the pick
+  ● a pick in progress › Send cannot start from the tap on "Add a screenshot" until the image is in the form
+  ● a pick in progress › a cancel gives Send back, and changes nothing else
+  ● a pick in progress › a failed pick gives Send back, and the error reaches the field
+Tests:       3 failed, 11 passed, 14 total
+=== M2 a running send does not stop a late image
+  ● an image that the form cannot take: nothing changes, and its copy goes at once › a send runs
+  ● when "Add a screenshot" cannot start › while a send runs, after "Sent", or with a screenshot already in the form
+Tests:       2 failed, 12 passed, 14 total
+=== M3 Sent does not stop a late image
+  ● an image that the form cannot take: nothing changes, and its copy goes at once › the message is sent: "Sent" and its reference stay
+  ● when "Add a screenshot" cannot start › while a send runs, after "Sent", or with a screenshot already in the form
+Tests:       2 failed, 12 passed, 14 total
+=== M4 a closed form is not checked
+  ● an image that the form cannot take: nothing changes, and its copy goes at once › the copy is deleted before the tap resolves
+  ● an image that the form cannot take: nothing changes, and its copy goes at once › the form closed
+Tests:       2 failed, 12 passed, 14 total
+=== M5 a refused image keeps its copy
+  ● an image that the form cannot take: nothing changes, and its copy goes at once › a send runs
+  ● an image that the form cannot take: nothing changes, and its copy goes at once › the copy is deleted before the tap resolves
+  ● an image that the form cannot take: nothing changes, and its copy goes at once › the form closed
+  ● an image that the form cannot take: nothing changes, and its copy goes at once › the message is sent: "Sent" and its reference stay
+Tests:       4 failed, 10 passed, 14 total
+=== M6 a cancel keeps Send off
+  ● a pick in progress › a cancel gives Send back, and changes nothing else
+Tests:       1 failed, 13 passed, 14 total
+=== M7 an error keeps Send off
+  ● a pick in progress › a failed pick gives Send back, and the error reaches the field
+Tests:       1 failed, 13 passed, 14 total
+=== M8 a fixed 30_000 in submit.ts
+  ● the time limit of the send, from the tap on Send › 60,000 ms with a screenshot
+Tests:       1 failed, 13 passed, 14 total
+=== M9 submit.ts skips canSend
+  ● a tap that cannot send › a screenshot and a message of spaces only: the same
+  ● a tap that cannot send › a screenshot and an empty message: no merge, no request, and the form does not change
+Tests:       2 failed, 12 passed, 14 total
