@@ -38,7 +38,7 @@ function request(reference = uuid()): FeedbackRequest {
 }
 
 const send = (req: FeedbackRequest, url = server.url, timeoutMs = 30_000) =>
-  sendFeedback({ url, proof: PROOF, request: req, fetch: nodeFetch, timeoutMs });
+  sendFeedback({ url, getProof: async () => PROOF, request: req, fetch: nodeFetch, timeoutMs });
 
 /** One attempt as the form runs it: prepare, send, and read the answer. */
 async function attempt(form: FormState, url = server.url): Promise<FormState> {
@@ -150,8 +150,8 @@ describe('each answer leads to its outcome (AC4)', () => {
   });
 });
 
-describe('the request (R1, R9)', () => {
-  it('is one POST with the sign-in proof, JSON, and no cookie', async () => {
+describe('the request: one POST, the proof to the configured address only', () => {
+  it('is one POST with the sign-in proof and JSON', async () => {
     const req = request();
     await send(req);
     expect(server.received).toHaveLength(1);
@@ -163,14 +163,25 @@ describe('the request (R1, R9)', () => {
     expect(received.body).toBe(req.body);
   });
 
-  it('treats a redirect as a failure, and does not follow it', async () => {
+  it('asks the platform to send no cookie and to follow no redirect', async () => {
+    const inits: RequestInit[] = [];
+    const recording: typeof fetch = (input, init) => {
+      if (init) inits.push(init);
+      return nodeFetch(input, init);
+    };
+    await sendFeedback({ url: server.url, getProof: async () => PROOF, request: request(), fetch: recording });
+    expect(inits).toHaveLength(1);
+    expect(inits[0]).toMatchObject({ method: 'POST', credentials: 'omit', redirect: 'manual' });
+  });
+
+  it.each([301, 302, 307, 308])('treats a redirect (%i) as a failure, and does not follow it', async (status) => {
     const target = await startFeedbackServer();
     const redirect = await fixedServer((_req, res) => {
-      res.writeHead(307, { Location: target.url });
+      res.writeHead(status, { Location: target.url });
       res.end();
     });
     try {
-      expect(await send(request(), redirect.url)).not.toBe('sent');
+      expect(await send(request(), redirect.url)).toBe('failed');
       expect(target.received).toHaveLength(0);
     } finally {
       await redirect.close();
@@ -183,6 +194,47 @@ describe('the request (R1, R9)', () => {
     await send(request());
     server.setMode('created');
     await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(server.received).toHaveLength(1);
+  });
+
+  it('the example service refuses the same reference with other content', async () => {
+    const req = request();
+    expect(await send(req)).toBe('sent');
+    const other = { ...req, body: req.body.replace('did not turn red', 'turned red too early') };
+    expect(await send(other)).toBe('failed');
+    expect(server.received.map((r) => r.status)).toEqual([201, 409]);
+  });
+});
+
+describe('the sign-in proof, between the tap and the request', () => {
+  const sendWith = (getProof: () => Promise<string>, timeoutMs = 30_000, onProof?: (proof: string) => void) =>
+    sendFeedback({ url: server.url, getProof, onProof, request: request(), fetch: nodeFetch, timeoutMs });
+
+  it('no network to read the proof: offline, and nothing leaves', async () => {
+    const outcome = await sendWith(() => Promise.reject(Object.assign(new Error('network'), { code: 'unavailable' })));
+    expect(outcome).toBe('offline');
+    expect(server.received).toHaveLength(0);
+  });
+
+  it('no signed-in user: failed, and nothing leaves', async () => {
+    const outcome = await sendWith(() => Promise.reject(Object.assign(new Error('signed out'), { code: 'unauthenticated' })));
+    expect(outcome).toBe('failed');
+    expect(server.received).toHaveLength(0);
+  });
+
+  it('a proof that never comes counts in the time limit: failed, and nothing leaves', async () => {
+    const outcome = await sendWith(() => new Promise<string>(() => undefined), 300);
+    expect(outcome).toBe('failed');
+    expect(server.received).toHaveLength(0);
+  });
+
+  it('hands the proof to the form before the request leaves', async () => {
+    const seen: number[] = [];
+    await sendWith(async () => PROOF, 30_000, (proof) => {
+      expect(proof).toBe(PROOF);
+      seen.push(server.received.length);
+    });
+    expect(seen).toEqual([0]);
     expect(server.received).toHaveLength(1);
   });
 });

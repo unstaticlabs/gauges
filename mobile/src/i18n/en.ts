@@ -375,11 +375,10 @@ export const en = {
     proof: {
       anonymous:
         'Your user ID. It always goes with your message, so that we know it comes from the app and can limit how many messages an account sends.',
-      emailOnly: (login: string, email: string) =>
-        `Your user ID and the email address of your ${login} login: ${email}. It always goes with your message, so that we know it comes from the app and can limit how many messages an account sends.`,
-      login: (login: string, parts: string) =>
-        `Your user ID, and what your ${login} login shares with Gauges: ${parts}. It always goes with your message, so that we know it comes from the app and can limit how many messages an account sends.`,
-      email: (email: string) => `your email address (${email})`,
+      /** `logins` is "Google", "Apple", or "Google and Apple"; `count` is how many. */
+      login: (logins: string, count: number, parts: string) =>
+        `Your user ID, and what your ${count === 0 ? 'login shares' : count === 1 ? `${logins} login shares` : `${logins} logins share`} with Gauges: ${parts}. It always goes with your message, so that we know it comes from the app and can limit how many messages an account sends.`,
+      emails: (emails: string, count: number) => (count === 1 ? `your email address (${emails})` : `your email addresses (${emails})`),
       name: 'your name',
       picture: 'a link to your profile photo',
       account: (login: string) => `your ${login} account number`,

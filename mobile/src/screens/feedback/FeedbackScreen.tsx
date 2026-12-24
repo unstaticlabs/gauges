@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DataError, FEEDBACK_URL, getRepository } from '@/data';
+import { FEEDBACK_URL, getRepository } from '@/data';
 import { errorMessage, t } from '@/i18n';
 import { useSession, useToast } from '@/state';
 import { Button, Icon, TextField, TOUCH_TARGET } from '@/ui/components';
@@ -28,7 +28,7 @@ import {
   MESSAGE_MAX_LENGTH,
   MESSAGE_WARN_AT,
 } from './request';
-import { sendFeedback, type SendOutcome } from './send';
+import { sendFeedback } from './send';
 
 const MAX_WIDTH = 640;
 
@@ -98,7 +98,7 @@ function FeedbackForm({ url }: { url: string }) {
 
   const draftHasContent = form.draft.message.trim() !== '' || form.draft.email.trim() !== '';
   const { leave } = useDiscardPrompt(draftHasContent && form.status !== 'sent');
-  useAnnounce(form.status);
+  const [announcement, announce] = useAnnouncer();
 
   const edit = (patch: Partial<FeedbackDraft>) => setForm((current) => editDraft(current, patch, randomUUID));
 
@@ -109,17 +109,18 @@ function FeedbackForm({ url }: { url: string }) {
     if (next === form || !next.prepared) return;
     sending.current = true;
     setForm(next);
-    let outcome: SendOutcome;
-    try {
-      // The proof goes to the configured address only, and stays in this function.
-      const token = await getRepository().signInProof();
-      takeProof(token);
-      outcome = await sendFeedback({ url, proof: token, request: next.prepared, fetch: (input, init) => fetch(input, init) });
-    } catch (error) {
-      outcome = error instanceof DataError && error.code === 'unavailable' ? 'offline' : 'failed';
-    }
+    // The proof goes to the configured address only, and stays inside `sendFeedback`.
+    const outcome = await sendFeedback({
+      url,
+      getProof: () => getRepository().signInProof(),
+      onProof: takeProof,
+      request: next.prepared,
+      fetch: (input, init) => fetch(input, init),
+    });
     sending.current = false;
-    if (mounted.current) setForm((current) => finishSending(current, outcome, randomUUID));
+    if (!mounted.current) return;
+    setForm((current) => finishSending(current, outcome, randomUUID));
+    announce(announcementOf(outcome));
   };
 
   return (
@@ -139,8 +140,9 @@ function FeedbackForm({ url }: { url: string }) {
       ]}
     >
       <View style={[styles.column, { gap: spacing.xl }]}>
+        <WebLiveRegion text={announcement} />
         {form.status === 'sent' && form.sentReference ? (
-          <SentPanel reference={form.sentReference} email={form.sentEmail} onClose={leave} />
+          <SentPanel reference={form.sentReference} email={form.sentEmail} onClose={leave} announce={announce} />
         ) : (
           <FormFields form={form} proof={proof} onEdit={edit} onSend={send} />
         )}
@@ -177,9 +179,7 @@ function FormFields({
   return (
     <>
       <View style={{ gap: spacing.sm }}>
-        <Text style={[typography.section, { color: colors.text }]} aria-hidden>
-          {t.feedback.kind}
-        </Text>
+        <Text style={[typography.section, { color: colors.text }]}>{t.feedback.kind}</Text>
         <KindPicker value={draft.kind} onChange={(kind) => onEdit({ kind })} disabled={busy} />
       </View>
 
@@ -245,12 +245,7 @@ function FormFields({
 
       <View style={{ gap: spacing.sm }}>
         {statusText ? (
-          <Text
-            style={[typography.callout, { color: colors.danger }]}
-            accessibilityLiveRegion="polite"
-            aria-live="polite"
-            testID="feedback-status"
-          >
+          <Text style={[typography.callout, { color: colors.danger }]} testID="feedback-status">
             {statusText}
           </Text>
         ) : null}
@@ -318,7 +313,17 @@ function KindPicker({
  * user closes it. The reference is never cut: on a narrow screen it breaks
  * after its third hyphen, never inside a group.
  */
-function SentPanel({ reference, email, onClose }: { reference: string; email: string | null; onClose: () => void }) {
+function SentPanel({
+  reference,
+  email,
+  onClose,
+  announce,
+}: {
+  reference: string;
+  email: string | null;
+  onClose: () => void;
+  announce: (text: string) => void;
+}) {
   const { colors, radius, spacing, typography } = useTheme();
   const showToast = useToast();
   const [copied, setCopied] = useState(false);
@@ -332,7 +337,7 @@ function SentPanel({ reference, email, onClose }: { reference: string; email: st
     Clipboard.setStringAsync(reference)
       .then(() => {
         setCopied(true);
-        AccessibilityInfo.announceForAccessibility(t.feedback.referenceCopied);
+        announce(t.feedback.referenceCopied);
       })
       .catch((error) => showToast({ message: errorMessage(error, t), tone: 'error' }));
   };
@@ -385,12 +390,35 @@ function SentPanel({ reference, email, onClose }: { reference: string; email: st
   );
 }
 
-/** Screen readers hear the result of a send, also on iOS, where a live region does not speak. */
-function useAnnounce(status: FormStatus) {
-  useEffect(() => {
-    const text = status === 'sent' ? t.feedback.sent : STATUS_TEXT[status];
-    if (text && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(text);
-  }, [status]);
+/** The text that screen readers hear for a status, or `null`. */
+const announcementOf = (status: FormStatus) => (status === 'sent' ? t.feedback.sent : (STATUS_TEXT[status] ?? null));
+
+/**
+ * Screen readers hear the result of each send. iOS and Android get it from
+ * the system. React Native Web does not implement the system call, so the
+ * web gets it from a live region that stays on the screen (`WebLiveRegion`):
+ * a live region that appears with its text is not read. Gives the text of
+ * that region, and the function that announces. Two equal results in a row
+ * differ by an invisible space, so that the second is read too.
+ */
+function useAnnouncer(): [string, (text: string | null) => void] {
+  const [announcement, setAnnouncement] = useState('');
+  const announce = (text: string | null) => {
+    if (!text) return;
+    if (Platform.OS === 'web') setAnnouncement((previous) => (previous === text ? `${text}\u00a0` : text));
+    else AccessibilityInfo.announceForAccessibility(text);
+  };
+  return [announcement, announce];
+}
+
+/** A live region for screen readers on the web. It takes no space and shows nothing. */
+function WebLiveRegion({ text }: { text: string }) {
+  if (Platform.OS !== 'web') return null;
+  return (
+    <View role="status" aria-live="polite" style={styles.visuallyHidden} testID="feedback-live-region">
+      <Text>{text}</Text>
+    </View>
+  );
 }
 
 /** Asks before the user leaves a form with a text that was not sent: the form keeps nothing. */
@@ -458,5 +486,12 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+  },
+  visuallyHidden: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    opacity: 0,
   },
 });

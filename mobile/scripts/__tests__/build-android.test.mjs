@@ -207,3 +207,24 @@ test('--upload still refuses demo mode', () => {
   assert.match(out, /STOP: EXPO_PUBLIC_FIREBASE_EMULATOR_HOST is set/);
   assert.deepEqual(calls, []);
 });
+
+test('refuses a feedback address that is not https, from .env.local or from the shell', () => {
+  const fromFile = setup({ env: ['PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json', 'EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] });
+  const file = run(fromFile, [], { EXPO_PUBLIC_FEEDBACK_URL: '' });
+  assert.equal(file.status, 1);
+  assert.match(file.out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
+  assert.ok(!file.calls.some((c) => c.startsWith('gradlew')), 'nothing is built');
+
+  const fromShell = setup();
+  const shell = run(fromShell, [], { EXPO_PUBLIC_FEEDBACK_URL: 'http://localhost:8787/feedback' });
+  assert.equal(shell.status, 1);
+  assert.match(shell.out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
+});
+
+test('builds with an https feedback address, or with none', () => {
+  for (const extra of [['EXPO_PUBLIC_FEEDBACK_URL=https://feedback.example.com/v1'], []]) {
+    const ctx = setup({ env: ['PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json', ...extra] });
+    const { status, out } = run(ctx, [], { EXPO_PUBLIC_FEEDBACK_URL: '' });
+    assert.equal(status, 0, out);
+  }
+});

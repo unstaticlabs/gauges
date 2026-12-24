@@ -8,16 +8,16 @@ import { t } from '@/i18n';
  * leaves the phone. It keeps this summary only, never the token.
  */
 export interface ProofContents {
-  /** The login whose data is in the proof, or `null` for an account with no login. */
-  provider: LoginProvider | null;
-  email: string | null;
+  /** Each login whose account number is in the proof, Google first. Empty for an account with no login. */
+  logins: LoginProvider[];
+  /** Each email address in the proof. */
+  emails: string[];
   name: boolean;
   picture: boolean;
-  /** `true` when the proof holds the account number of the Google or Apple login. */
-  providerAccount: boolean;
 }
 
-const PROVIDER_IDS: Record<string, LoginProvider> = { 'google.com': 'google', 'apple.com': 'apple' };
+const PROVIDER_IDS: Record<LoginProvider, string> = { google: 'google.com', apple: 'apple.com' };
+const PROVIDERS: LoginProvider[] = ['google', 'apple'];
 
 /** Decodes base64url to text, as UTF-8. */
 function decodeBase64Url(value: string): string {
@@ -29,6 +29,7 @@ function decodeBase64Url(value: string): string {
 }
 
 const text = (value: unknown) => (typeof value === 'string' && value.length > 0 ? value : null);
+const texts = (value: unknown) => (Array.isArray(value) ? value.map(text).filter((v): v is string => v !== null) : []);
 
 /**
  * Reads the claims of the token. It checks nothing: the endpoint verifies
@@ -43,34 +44,30 @@ export function readProof(token: string): ProofContents | null {
   } catch {
     return null;
   }
-  const firebase = (claims.firebase ?? {}) as { sign_in_provider?: unknown; identities?: Record<string, unknown> };
+  const firebase = (claims.firebase ?? {}) as { identities?: Record<string, unknown> };
   const identities = firebase.identities ?? {};
-  const signIn = typeof firebase.sign_in_provider === 'string' ? PROVIDER_IDS[firebase.sign_in_provider] : undefined;
-  const linked = Object.keys(identities)
-    .map((id) => PROVIDER_IDS[id])
-    .filter((p): p is LoginProvider => p !== undefined);
-  const provider = signIn ?? linked[0] ?? null;
-  const accounts = provider ? identities[provider === 'google' ? 'google.com' : 'apple.com'] : undefined;
+  const email = text(claims.email);
   return {
-    provider,
-    email: text(claims.email),
+    logins: PROVIDERS.filter((provider) => texts(identities[PROVIDER_IDS[provider]]).length > 0),
+    emails: [...new Set([...(email ? [email] : []), ...texts(identities.email)])],
     name: text(claims.name) !== null,
     picture: text(claims.picture) !== null,
-    providerAccount: Array.isArray(accounts) && accounts.length > 0,
   };
 }
 
 /**
- * A guess from the user of the session, for the time before the form could
- * read the token. It names the email and the name of the first login, and
- * the account number that each login has.
+ * What the line says before the form could read the token. It never names
+ * less than the token can hold: each login of the user, each email of the
+ * logins, a name, and a photo.
  */
 export function guessProof(user: AuthUser | null): ProofContents {
-  const login = user?.logins[0];
-  if (!user || user.isAnonymous || !login) {
-    return { provider: null, email: null, name: false, picture: false, providerAccount: false };
-  }
-  return { provider: login.provider, email: login.email, name: user.displayName !== null, picture: false, providerAccount: true };
+  if (!user || user.isAnonymous || user.logins.length === 0) return { logins: [], emails: [], name: false, picture: false };
+  return {
+    logins: PROVIDERS.filter((provider) => user.logins.some((login) => login.provider === provider)),
+    emails: [...new Set(user.logins.flatMap((login) => (login.email ? [login.email] : [])))],
+    name: true,
+    picture: true,
+  };
 }
 
 /** Joins "a", "a and b", "a, b, and c". */
@@ -82,15 +79,13 @@ function joinList(parts: string[]): string {
 /** The text of the line "Proof that you are logged in". It names only what the proof holds. */
 export function proofText(proof: ProofContents): string {
   const p = t.feedback.proof;
-  if (!proof.provider) return p.anonymous;
-  const login = t.account.providers[proof.provider];
-  const onlyEmail = proof.email !== null && !proof.name && !proof.picture && !proof.providerAccount;
-  if (onlyEmail) return p.emailOnly(login, proof.email!);
+  const names = proof.logins.map((login) => t.account.providers[login]);
   const parts = [
-    ...(proof.email ? [p.email(proof.email)] : []),
+    ...(proof.emails.length > 0 ? [p.emails(joinList(proof.emails), proof.emails.length)] : []),
     ...(proof.name ? [p.name] : []),
     ...(proof.picture ? [p.picture] : []),
-    ...(proof.providerAccount ? [p.account(login)] : []),
+    ...names.map((login) => p.account(login)),
   ];
-  return parts.length === 0 ? p.anonymous : p.login(login, joinList(parts));
+  if (parts.length === 0) return p.anonymous;
+  return p.login(joinList(names), names.length, joinList(parts));
 }

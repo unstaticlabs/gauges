@@ -189,7 +189,7 @@ device, and it goes when the form closes.
 |---|---|
 | Request | One `POST` to `EXPO_PUBLIC_FEEDBACK_URL`, with `Authorization: Bearer <Firebase ID token>` and `Content-Type: application/json`. No cookie, no redirect. The body is JSON in UTF-8, 2,000,000 bytes at most. |
 | Fields | `reference`: a random UUID version 4, in lowercase. `kind`: `problem`, `idea`, or `other`. `message`: 1 to 4,000 characters. `app_version`. `platform`: `ios`, `android`, or `web`. `email`: optional, 254 characters at most. `include_account_id`: `true` when the user keeps the support code; the endpoint then reads the user ID in the ID token, never in the body. The contract also has `error_text` (optional, 1,000 characters at most) and `image_jpeg_base64` (optional, a JPEG of 1,000,000 bytes at most before the encoding, 1,600 pixels at most on the long side). This version of the app sends neither. |
-| Answers | `201` with `{"status":"created","reference":"…"}`, or `200` with `{"status":"duplicate","reference":"…"}`: the app shows "Sent" only when the reference is its own. `429`: too many messages. Any other answer, an answer that the app cannot read, or no answer in 30 seconds: "Try again". No answer from the network: offline. |
+| Answers | `201` with `{"status":"created","reference":"…"}`, or `200` with `{"status":"duplicate","reference":"…"}`: the app shows "Sent" only when the reference is its own. `429`: too many messages. A redirect, any other answer, an answer that the app cannot read, or no answer in 30 seconds (counted from the tap, the reading of the ID token included): "Try again". The app never follows a redirect. No answer from the network: offline. |
 | Browser | The website calls the endpoint from another origin, so the endpoint answers the preflight (`OPTIONS`) and allows the origin of the website, the method `POST`, and the headers `authorization` and `content-type`. `npm run deploy:web` adds the origin of the endpoint to the Content-Security-Policy. |
 
 The app makes the reference when the form opens, and builds the body one
@@ -216,7 +216,7 @@ While the service runs, type a mode and press Enter to change it:
 
 | Mode | What it does with a valid request |
 |---|---|
-| `created` | Keeps it and answers `created`. The same reference again gets `duplicate`. |
+| `created` | Keeps it and answers `created`. The same reference with the same bytes gets `duplicate`; with other bytes, 409. |
 | `drop-first` | Keeps the first new message, then closes the connection with no answer. Then as `created`. |
 | `rate-limited` | Answers 429. |
 | `unavailable` | Answers 503, as an endpoint that is turned off. |

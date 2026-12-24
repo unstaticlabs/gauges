@@ -131,6 +131,10 @@ if (feedbackUrl) {
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
     fail(`${FEEDBACK_VAR} must be an https address with no user name or password.`);
   }
+  // The origin goes into the Content-Security-Policy: allow a plain host name only.
+  if (!/^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d{1,5})?$/.test(parsed.origin)) {
+    fail(`${FEEDBACK_VAR} "${feedbackUrl}" does not have a plain host name.`);
+  }
   feedbackOrigin = parsed.origin;
 }
 
