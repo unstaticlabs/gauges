@@ -310,6 +310,9 @@ function KindPicker({
             key={kind}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected, disabled }}
+            // React Native Web drops `accessibilityState`; this gives the
+            // web the same "checked" state as iOS and Android.
+            aria-checked={selected}
             onPress={() => onChange(kind)}
             disabled={disabled}
             testID={`feedback-kind-${kind}`}
