@@ -10,16 +10,19 @@ that route to the home screen, and its bundle does not contain the preview.
 |---|---|
 | `markup.ts` | The marks: pure functions, no React. A mark keeps its points as fractions of the image, so it stays on the same place at any screen size. |
 | `imageSize.ts` | The size of the file: 1,600 pixels at most on the long side, the ratio kept, never larger than the source, and 1,000,000 bytes at most. Pure functions. |
-| `mergeGuards.ts` | The guards of the phone merge: one merge at a time, a time limit, the exact size of the snapshot. Pure functions. |
-| `pickedCopy.ts` | The pure test of the path of the copy that the picker writes, so that the app never deletes another file. |
+| `mergeGuards.ts` | The guards of the phone merge: one merge at a time, a time limit, the exact size of the snapshot, and the size to ask for. Pure functions. |
+| `phoneMerge.ts` | The order of the phone merge, without React: one view per try, the snapshot, and the guards. `mergeImage.tsx` gives it the screen. |
+| `pickedCopy.ts` | The pure rules of the paths of the copies that the picker writes, so that the app never deletes another file. |
 | `pickImage.ts` | Opens the photo picker of the system, or the file dialog of the browser. |
-| `discardImage.ts`, `discardImage.web.ts` | Deletes the copy of the picked image (phone), or frees its temporary address (web). |
+| `discardImage.ts`, `discardImage.web.ts` | Deletes the copy of the picked image, empties the folder of the picker, and counts its files (phone); frees the temporary address of the picked file (web). |
 | `MarkLayer.tsx` | Draws the marks over the image, with `react-native-svg`. |
 | `MarkupCanvas.tsx` | The image to mark up, and the touch layer that draws. |
 | `MarkupScreen.tsx` | The mark-up screen: "Draw", "Hide", "Undo", "Remove", and "Done". |
 | `ScreenshotField.tsx` | "Add a screenshot", then the preview, "Edit the marks", and "Remove". It also exports `discardScreenshot`. |
 | `mergeImage.tsx` | The merge on the phone: a view off the screen, and a snapshot with `react-native-view-shot`. |
 | `mergeImage.web.tsx` | The merge on the web: a canvas in memory. |
+| `MarkupPreview.tsx` | Development only: the field alone, a check of the merge, and the state of the folder of the picker. The route `/dev/markup` shows it. |
+| `index.ts` | What the rest of the app may use: `MarkupScreen`, `useImageMerger`, `ScreenshotField`, `discardScreenshot`, and `clearPickedImages`. |
 
 ## The rules
 
@@ -53,15 +56,23 @@ that route to the home screen, and its bundle does not contain the preview.
 - If the file is larger than 1,000,000 bytes, the merge tries a lower
   quality, then a smaller size (`ENCODE_STEPS`).
 - The phone merge fails clearly rather than give a doubtful file: a second
-  merge while one runs is refused; a snapshot takes the view of its own
-  try only; a merge fails when its screen closes, after 15 seconds with no
-  snapshot, or when the snapshot is not exactly the size asked for.
+  merge while one runs is refused, and the running merge goes on and gives
+  its file; a snapshot takes the view of its own try only; a merge fails
+  when its screen closes, after 15 seconds with no snapshot, or when the
+  snapshot is not exactly the size asked for.
+- The phone merge asks `react-native-view-shot` for the size of the file
+  (`snapshotTarget`): in pixels on Android, and in points on iOS, where the
+  library makes its image at that size times the scale of the screen. The
+  size in points is computed in double precision, so that it gives back
+  exactly the pixels; the size of the view, which the layout keeps in
+  single precision, can be a pixel off.
 
 ## The copy of the picked image
 
 On iOS and Android, the photo picker copies the picked image, whole and
 not masked, with its metadata, into the folder `ImagePicker` of the cache
-of the app. The app deletes that copy with `discardPickedImage`:
+of the app, under a name such as `0F6C1D2E-....jpeg`. The app uses the
+picker for nothing else. It deletes that copy with `discardPickedImage`:
 
 - when the user removes the screenshot ("Remove" in the field or on the
   mark-up screen), or when a new image takes its place;
@@ -70,10 +81,23 @@ of the app. The app deletes that copy with `discardPickedImage`:
   calls `discardScreenshot` (the development preview calls it when the page
   closes).
 
-It deletes only a file inside `<cache>/ImagePicker/` (`isPickerCopy`). On
-the web, the browser gives the picked file a temporary address (`blob:`);
-the same function frees it. The merged file stays in memory: it is never
-written to the device.
+`discardPickedImage` answers `true` when no copy is left, and `false` when
+the delete did not happen: a file of the device (`file:`) that is not a
+copy of the picker, or a delete that failed.
+
+A copy can stay when the app does not get the chance to delete it: the
+system stops the app, the app crashes, or the user closes it while a
+screenshot is in the form; or the field closes while the picker is open.
+`clearPickedImages` empties the whole folder `<cache>/ImagePicker/`. The
+development preview calls it when it opens. It is exported for the
+feedback form, which does not show the screenshot yet.
+
+Both functions delete only a file directly inside `<cache>/ImagePicker/`,
+with a simple name: letters, digits, and dashes, one dot, and an extension
+(`isPickerCopy`). Any other file stays, and the count shows it. On the web,
+the browser gives the picked file a temporary address (`blob:`) and writes
+no copy; `discardPickedImage` frees that address. The merged file stays in
+memory: it is never written to the device.
 
 ## Check the produced file
 
@@ -91,7 +115,9 @@ a browser or a phone. To check a produced file:
    - A large photo full of detail, to test the 1,000,000-byte limit.
 3. Draw a line, hide the colored block with a mask that stops exactly at
    its edges, and press "Check the merge". The page shows the size in
-   pixels and in bytes.
+   pixels and in bytes. On a phone, it also shows the number of files in
+   the folder of the picker, and the answer of the last delete: after
+   "Remove", and when the page opens again, the folder has 0 files.
 4. Get the file:
    - Web: save the merged image from the page.
    - Phone: the development build prints the file to the Metro log, on one

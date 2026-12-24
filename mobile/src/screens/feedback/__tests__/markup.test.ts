@@ -104,8 +104,12 @@ describe('positions', () => {
   });
 
   it('keeps the margin of a mask inside the image', () => {
-    const [mask] = toPixelMarks([{ kind: 'mask', from: { x: 0, y: 0.999 }, to: { x: 0.5, y: 1 } }], { width: 100, height: 1000 });
-    expect(mask).toEqual({ kind: 'mask', x: 0, y: 997, width: 52, height: 3 });
+    // On the left and bottom edges.
+    const [bottomLeft] = toPixelMarks([{ kind: 'mask', from: { x: 0, y: 0.999 }, to: { x: 0.5, y: 1 } }], { width: 100, height: 1000 });
+    expect(bottomLeft).toEqual({ kind: 'mask', x: 0, y: 997, width: 52, height: 3 });
+    // On the top and right edges.
+    const [topRight] = toPixelMarks([{ kind: 'mask', from: { x: 0.5, y: 0 }, to: { x: 1, y: 0.001 } }], { width: 100, height: 1000 });
+    expect(topRight).toEqual({ kind: 'mask', x: 48, y: 0, width: 52, height: 3 });
   });
 
   it('draws the pen with the same width on the image, whatever its size', () => {

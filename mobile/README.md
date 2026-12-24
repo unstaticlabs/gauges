@@ -165,7 +165,8 @@ the photo library: the plugin entry in `app.json` sets
 scanner. On Android, the picker adds no permission that `blockedPermissions`
 does not already remove. The picker copies the picked image into the cache
 of the app; the app deletes that copy with `expo-file-system` when the
-screenshot leaves the form. The merge of the marks uses
+screenshot leaves the form, and empties that folder of the cache when the
+development preview opens. The merge of the marks uses
 `react-native-view-shot` on the phone and a canvas on the web. No screen
 shows the screenshot yet; see `src/screens/feedback/README.md`.
 

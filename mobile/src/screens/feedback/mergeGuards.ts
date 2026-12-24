@@ -61,6 +61,20 @@ export function assertSnapshotSize(requested: Size, actual: Size): void {
   }
 }
 
+/**
+ * The size to give `react-native-view-shot` for a file of `size` pixels, on
+ * a screen of `ratio` pixels per point. Android scales the snapshot to
+ * exactly these pixels. iOS makes its image at this size in points, times
+ * the scale of the screen: the size is `pixels / ratio`, in double
+ * precision, so that it gives back exactly `pixels`. Without it, iOS takes
+ * the size of the view, which the layout keeps in single precision, and the
+ * snapshot can be one pixel off.
+ */
+export function snapshotTarget(platform: string, size: Size, ratio: number): Size {
+  if (platform === 'android') return { width: size.width, height: size.height };
+  return { width: size.width / ratio, height: size.height / ratio };
+}
+
 /** Tells a running merge that its result is not wanted anymore. */
 export interface MergeSignal {
   readonly cancelled: boolean;

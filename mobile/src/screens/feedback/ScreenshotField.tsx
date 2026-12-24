@@ -14,6 +14,8 @@ import { pickImage } from './pickImage';
 export interface ScreenshotFieldProps {
   value: ScreenshotDraft | null;
   onChange: (value: ScreenshotDraft | null) => void;
+  /** Called with the answer of each delete of a copy: `true` when no copy is left. */
+  onDiscard?: (deleted: boolean) => void;
 }
 
 const PREVIEW_HEIGHT = 160;
@@ -33,7 +35,7 @@ export function discardScreenshot(draft: ScreenshotDraft | null | undefined): Pr
  * a preview with its marks, "Edit the marks", and "Remove". Nothing is
  * picked without a press of the user.
  */
-export function ScreenshotField({ value, onChange }: ScreenshotFieldProps) {
+export function ScreenshotField({ value, onChange, onDiscard }: ScreenshotFieldProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState(false);
@@ -41,7 +43,7 @@ export function ScreenshotField({ value, onChange }: ScreenshotFieldProps) {
 
   // The image leaves the form: its copy leaves the device.
   const replace = (next: ScreenshotDraft | null) => {
-    if (value && value.image.uri !== next?.image.uri) void discardScreenshot(value);
+    if (value && value.image.uri !== next?.image.uri) void discardScreenshot(value).then((deleted) => onDiscard?.(deleted));
     onChange(next);
   };
 
