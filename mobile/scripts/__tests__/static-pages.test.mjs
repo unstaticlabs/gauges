@@ -79,9 +79,33 @@ test('finds a mark that a line break cuts, and gives it on one line', () => {
     '[HOST NAME AND COUNTRY: TO BE GIVEN BEFORE PUBLICATION]',
     '[DATE OF PUBLICATION: TO BE SET WHEN PUBLISHED]',
   ]);
-  // A mark starts at the last "[" before it, and never takes in a closed bracket.
+  // A mark starts at the last "[" that is still open before it.
   assert.deepEqual(findPlaceholders('<p>See [1] or [a\nlist [HOST: TO BE\nGIVEN]</p>'), ['[HOST: TO BE GIVEN]']);
   assert.deepEqual(findPlaceholders('<p>[the list:\nbelow] and [notes:\nto be read]</p>'), []);
+});
+
+test('finds a mark that holds brackets, cut by a line break or not', () => {
+  const date = '[DATE: TO BE SET [YYYY-MM-DD]]';
+  assert.deepEqual(findPlaceholders(date), [date]);
+  assert.deepEqual(findPlaceholders('<p>Last update: [DATE: TO BE\n  SET [YYYY-MM-DD]].</p>'), [date]);
+  assert.deepEqual(findPlaceholders('<p>Last update: [DATE: TO BE SET\r\n[YYYY-MM-DD]]</p>'), [date]);
+  assert.deepEqual(findPlaceholders('<p>[DATE [YYYY-MM-DD]: TO\nBE SET]</p>'), ['[DATE [YYYY-MM-DD]: TO BE SET]']);
+  // A mark that is never closed goes to the end of the text: the stop
+  // quotes too much, but the mark does not go online.
+  assert.deepEqual(findPlaceholders('<p>[DATE: TO BE SET [YYYY-MM-DD]</p>\n<p>[1]</p>'), [
+    '[DATE: TO BE SET [YYYY-MM-DD]</p> <p>[1]</p>',
+  ]);
+});
+
+test('finds each mark of the pages in public/', () => {
+  // Each ": TO BE" in upper case starts the rest of a mark. The count stays
+  // right once the facts replace the marks: then both are 0.
+  for (const name of readdirSync(publicDir).filter((n) => n.endsWith('.html'))) {
+    const text = readFileSync(join(publicDir, name), 'utf8');
+    const found = findPlaceholders(text);
+    assert.equal(found.length, (text.match(/:\s*TO\s+BE\s/g) ?? []).length, `${name}: ${found.join(' | ')}`);
+    for (const mark of found) assert.match(mark, /^\[[^[\]]*: TO BE [^[\]]*\]$/, `${name}: ${mark}`);
+  }
 });
 
 // These checks read the sentences, so they pass with a mark or with the
