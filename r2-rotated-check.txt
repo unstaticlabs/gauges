@@ -1,0 +1,11 @@
+PASS  format: JPEG
+PASS  long side <= 1600: 1067 x 1600
+PASS  never enlarged: source 1200 x 1800
+PASS  ratio kept (<= 1 px): 0.66687 vs 0.66667
+PASS  bytes <= 1,000,000: 40423 bytes
+PASS  no EXIF (APP1) or XMP block; APP2 only for a color profile: segments E0 E2 DB DB C0 C4 C4 C4 C4 SOS
+PASS  color profile tags are the fixed tags of the sRGB profile, not of the photo: {"ICC-header:ProfileDateTime": "2016:01:01 00:00:00", "ICC-header:DeviceModel": "", "ICC-header:ProfileCreator": "", "ICC_Profile:ProfileDescription": "sRGB"}
+PASS  no date, device, or location tag (exiftool): none
+PASS  the whole private block is black in the file (max channel <= 24): max channel 11 in x 177..889, y 800..1066
+PASS  no pixel anywhere leans to the cyan of the block (tolerance: min(G,B) - R > 48): 0 pixels; the strongest lean is 11
+PASS  the 3 pixels around the black area show no cyan (lean <= 16): black area x 175..891, y 796..1068 (block x 177..889, y 800..1066); strongest lean in the ring -2
