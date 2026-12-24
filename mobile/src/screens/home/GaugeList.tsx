@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
@@ -10,6 +10,7 @@ import { useTheme } from '@/ui/theme';
 
 import { GaugeRow } from './GaugeRow';
 import { useGaugeActions } from './useGaugeActions';
+import { useHeldOrder } from './useHeldOrder';
 import { useMarkDone } from './useMarkDone';
 
 export interface GaugeListProps {
@@ -50,13 +51,21 @@ export function GaugeList({ rows, now, hint = false }: GaugeListProps) {
   const markDone = useMarkDone();
   const actions = useGaugeActions();
   const { swipeLearned, learnSwipe } = useHomeView();
-  const paused = rows.map(({ gauge }) => pausedSince(gauge) !== null);
+  const { shown, hold } = useHeldOrder(rows);
+  const done = useCallback(
+    (gauge: Gauge, at: number) => {
+      hold();
+      markDone(gauge, at);
+    },
+    [hold, markDone],
+  );
+  const paused = shown.map(({ gauge }) => pausedSince(gauge) !== null);
   const firstActive = paused.indexOf(false);
   const showHint = hint && swipeLearned === false && firstActive !== -1;
   const [peekId] = useState(() => {
     if (peekPlayed || !showHint) return null;
     peekPlayed = true;
-    return rows[firstActive]?.gauge.id ?? null;
+    return shown[firstActive]?.gauge.id ?? null;
   });
 
   return (
@@ -72,7 +81,7 @@ export function GaugeList({ rows, now, hint = false }: GaugeListProps) {
           <Text style={[typography.caption, styles.grow, { color: colors.textMuted }]}>{t.home.swipeHint}</Text>
         </Animated.View>
       ) : null}
-      {rows.map(({ gauge, level }, index) => (
+      {shown.map(({ gauge, level }, index) => (
         // The move to a new place after "Done" is the only animation of a
         // row. There is no fade in: a list of 35 rows that all fade in at
         // the start of the app is slow on Android.
@@ -103,7 +112,7 @@ export function GaugeList({ rows, now, hint = false }: GaugeListProps) {
             level={Math.round(level)}
             lastText={rowText(gauge, now)}
             paused={paused[index]}
-            onDone={markDone}
+            onDone={done}
             actions={actions}
             onSwiped={swipeLearned === false ? learnSwipe : undefined}
             peek={gauge.id === peekId}
