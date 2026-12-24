@@ -7,6 +7,10 @@
  *   npm run feedback-server -- --mode drop-first        # the first answer is lost
  *   npm run feedback-server -- --port 9000 --host 0.0.0.0 --origin http://localhost:8081
  *
+ * By default it listens on 127.0.0.1, this computer only. `--host 0.0.0.0`
+ * opens it to each device of the network, with no TLS: use it only on a
+ * network that you trust, and only with demo accounts.
+ *
  * The npm script runs `node scripts/feedback-server.ts`: Node.js runs the
  * TypeScript file as it is.
  *
