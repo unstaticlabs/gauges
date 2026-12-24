@@ -361,6 +361,8 @@ export const en = {
     emailHelp: 'We use it only to answer this message.',
     emailInvalid: 'Check the email address, or leave it empty.',
     leaves: 'What leaves your phone',
+    /** On the web, the app runs on a computer too. */
+    leavesWeb: 'What leaves your device',
     item: {
       message: 'Your message and its type',
       app: (version: string, platform: string) => `Gauges ${version} on ${platform}`,
@@ -368,8 +370,8 @@ export const en = {
       reference: 'A random reference for this message',
       supportCode: 'Support code: your user ID is written on your message, so that we can find your account if you ask us for help.',
       noSupportCode: 'No support code: your user ID is not written on your message.',
-      removeSupportCode: 'Remove',
-      addSupportCode: 'Add it back',
+      removeSupportCode: 'Remove the support code',
+      addSupportCode: 'Add the support code back',
       /** With a Google or an Apple login. */
       proof: 'Proof that you are logged in',
       /** With no login. */
@@ -412,10 +414,12 @@ export const en = {
     copyReference: 'Copy reference',
     referenceCopied: 'Reference copied',
     failed: 'Could not send. Try again. If the first try reached us, we still get your message only once.',
-    offline: 'No connection. Your message stays here. Try again when you are online.',
+    /** The app cannot always tell no network from a service that does not answer: this text is true in both cases. */
+    offline: 'Could not reach Gauges. Your message stays here. Check your connection, then try again.',
     rateLimited: 'Too many messages for now. Your message stays here. Try again in an hour. If it still does not go, try again tomorrow.',
     unsavedTitle: 'Discard your message?',
     unsavedBody: 'It is not saved on this phone.',
+    unsavedBodyWeb: 'It is not saved on this device.',
     discard: 'Discard',
     keepWriting: 'Keep writing',
   },
