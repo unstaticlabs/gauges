@@ -66,3 +66,7 @@ npx firebase-tools@latest deploy --only firestore:rules --project <your-project>
 
 The deploy replaces the rules of that project. Run the tests before you
 deploy.
+
+The rules work with each released version of the app: they need no app
+update first. Deploy the rules before you release an app that removes a
+label member or deletes all invites, because older rules refuse both.

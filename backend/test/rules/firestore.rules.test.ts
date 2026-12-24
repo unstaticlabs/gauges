@@ -71,6 +71,11 @@ function labelData(createdBy: string, extra: Record<string, unknown> = {}) {
  * - Some documents are outside the data model (`groups/`, `categories/`,
  *   and `users/alice/groups/`). The rules deny them to everybody.
  */
+/** A time that many days from now. */
+function inDays(days: number) {
+  return Timestamp.fromMillis(Date.now() + days * 86400000);
+}
+
 async function seed(): Promise<void> {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const d = ctx.firestore();
@@ -80,7 +85,7 @@ async function seed(): Promise<void> {
     await d.doc(`labels/L1/invites/${CODE}`).set({
       createdBy: 'alice',
       createdAt: now(),
-      expiresAt: null,
+      expiresAt: inDays(5),
     });
     await d.doc(`labels/L1/invites/${EXPIRED_CODE}`).set({
       createdBy: 'alice',
@@ -92,7 +97,7 @@ async function seed(): Promise<void> {
     await d.doc(`labels/L3/invites/${OTHER_LABEL_CODE}`).set({
       createdBy: 'erin',
       createdAt: now(),
-      expiresAt: null,
+      expiresAt: inDays(5),
     });
     await d.doc('groups/x1').set({ name: 'Group', createdBy: 'alice' });
     await d.doc('groups/x1/memberships/alice').set({});
@@ -684,7 +689,7 @@ describe('invites (point 6)', () => {
 
   it('lets a label member create and delete an invite', async () => {
     const ref = db('alice').doc(`labels/L1/invites/${code}`);
-    await assertSucceeds(ref.set({ createdBy: 'alice', createdAt: now(), expiresAt: null }));
+    await assertSucceeds(ref.set({ createdBy: 'alice', createdAt: now(), expiresAt: inDays(7) }));
     await assertSucceeds(ref.delete());
   });
 
@@ -707,7 +712,7 @@ describe('invites (point 6)', () => {
     await assertFails(
       db('bob')
         .doc(`labels/L1/invites/${code}`)
-        .set({ createdBy: 'bob', createdAt: now(), expiresAt: null }),
+        .set({ createdBy: 'bob', createdAt: now(), expiresAt: inDays(7) }),
     );
     await assertFails(db('bob').doc(`labels/L1/invites/${CODE}`).delete());
   });
@@ -716,7 +721,7 @@ describe('invites (point 6)', () => {
     await assertFails(
       db('alice')
         .doc('labels/L1/invites/short')
-        .set({ createdBy: 'alice', createdAt: now(), expiresAt: null }),
+        .set({ createdBy: 'alice', createdAt: now(), expiresAt: inDays(7) }),
     );
   });
 
@@ -724,13 +729,39 @@ describe('invites (point 6)', () => {
     await assertFails(
       db('alice')
         .doc(`labels/L1/invites/${EXPIRED_CODE}`)
-        .set({ createdBy: 'alice', createdAt: now(), expiresAt: null }),
+        .set({ createdBy: 'alice', createdAt: now(), expiresAt: inDays(7) }),
     );
   });
 
-  it('denies a read or a list, also to a member', async () => {
-    await assertFails(db('alice').doc(`labels/L1/invites/${CODE}`).get());
-    await assertFails(db('alice').collection('labels/L1/invites').get());
+  it('denies an invite with no expiry or with an expiry too far ahead', async () => {
+    const ref = db('alice').doc(`labels/L1/invites/${code}`);
+    await assertFails(ref.set({ createdBy: 'alice', createdAt: now(), expiresAt: null }));
+    await assertFails(ref.set({ createdBy: 'alice', createdAt: now(), expiresAt: inDays(9) }));
+  });
+
+  it('lets only the creator of the label list the invites', async () => {
+    await assertSucceeds(db('alice').collection('labels/L1/invites').get());
+    await assertFails(db('dave').collection('labels/L2/invites').get());
+    await assertFails(db('bob').collection('labels/L1/invites').get());
+  });
+
+  it('denies a join with an old invite of no expiry, far expiry, or a former member', async () => {
+    for (const data of [
+      { createdBy: 'alice', expiresAt: null },
+      { createdBy: 'alice', expiresAt: inDays(400) },
+      { createdBy: 'gone', expiresAt: inDays(5) },
+    ]) {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await ctx.firestore().doc(`labels/L1/invites/${CODE}`).set({ createdAt: now(), ...data });
+      });
+      await assertFails(
+        db('bob').doc('labels/L1').update({ members: FieldValue.arrayUnion('bob'), joinCode: CODE }),
+      );
+    }
+  });
+
+  it('lets a member read one invite by its code, and denies a stranger', async () => {
+    await assertSucceeds(db('alice').doc(`labels/L1/invites/${CODE}`).get());
     await assertFails(db('bob').doc(`labels/L1/invites/${CODE}`).get());
   });
 
@@ -902,5 +933,90 @@ describe('everything else (point 8)', () => {
 
   it('denies an unknown collection', async () => {
     await assertFails(db('alice').doc('other/x').set({ a: 1 }));
+  });
+});
+
+describe('removal by the creator', () => {
+  beforeEach(async () => {
+    await bobJoinsL1();
+    await assertSucceeds(
+      db('bob').doc('gauges/g1').update({ members: FieldValue.arrayUnion('bob'), joinVia: 'L1' }),
+    );
+  });
+
+  it('lets the creator of a label remove a member, who then cannot read it', async () => {
+    await assertSucceeds(db('alice').doc('labels/L1').update({ members: FieldValue.arrayRemove('bob') }));
+    await assertFails(db('bob').doc('labels/L1').get());
+  });
+
+  it('denies a removal of two members, or a removal with another change', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('labels/L1').update({ members: ['alice', 'bob', 'dave'] });
+    });
+    await assertFails(db('alice').doc('labels/L1').update({ members: ['alice'] }));
+    await assertFails(db('alice').doc('labels/L1').update({ members: ['alice', 'dave'], name: 'New' }));
+  });
+
+  it('keeps a removed person out of a gauge when the label goes off it', async () => {
+    await assertSucceeds(
+      db('alice').doc('gauges/g1').update({
+        members: FieldValue.arrayRemove('bob'),
+        labelIds: FieldValue.arrayRemove('L1'),
+      }),
+    );
+    await assertFails(
+      db('bob').doc('gauges/g1').update({ members: FieldValue.arrayUnion('bob'), joinVia: 'L1' }),
+    );
+  });
+});
+
+describe('delete of a shared gauge', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('gauges/g1').update({ members: ['alice', 'bob'] });
+    });
+  });
+
+  it('lets the creator delete it, and denies another member', async () => {
+    await assertFails(db('bob').doc('gauges/g1').delete());
+    await assertSucceeds(db('alice').doc('gauges/g1').delete());
+  });
+
+  it('lets a member delete it when the creator has no profile anymore', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('users/alice').delete();
+    });
+    await assertSucceeds(db('bob').doc('gauges/g1').delete());
+  });
+});
+
+describe('new entries of the history', () => {
+  const add = (entry: Record<string, unknown>) =>
+    db('alice').doc('gauges/g1').update({ executions: FieldValue.arrayUnion(entry) });
+
+  it('accepts an entry of the caller at a real time', async () => {
+    await assertSucceeds(add({ at: now(), by: 'alice' }));
+    await assertSucceeds(add({ at: inDays(-400), by: 'alice' }));
+  });
+
+  it('denies a time that is not a date, a far future, another author, and more fields', async () => {
+    await assertFails(add({ at: -1e300, by: 'alice' }));
+    await assertFails(add({ at: 'yesterday', by: 'alice' }));
+    await assertFails(add({ at: inDays(30), by: 'alice' }));
+    await assertFails(add({ at: now(), by: 'dave' }));
+    await assertFails(add({ at: now(), by: 'alice', note: 'x' }));
+  });
+
+  it('denies two new entries in one write', async () => {
+    await assertFails(
+      db('alice')
+        .doc('gauges/g1')
+        .update({
+          executions: [
+            { at: now(), by: 'alice' },
+            { at: inDays(-1), by: 'alice' },
+          ],
+        }),
+    );
   });
 });

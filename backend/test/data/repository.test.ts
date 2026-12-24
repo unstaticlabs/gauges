@@ -452,6 +452,43 @@ describe('repository on the emulator', () => {
     await gaugeAs(bob.repo, gaugeId);
   });
 
+  it('lets the creator remove a person from a gauge, and the person cannot come back', async () => {
+    const { alice, bob, gaugeId } = await sharedGauge();
+    await gaugeAs(bob.repo, gaugeId);
+    const bobLabel = await saved(bob.repo.createLabel('Bob only'));
+    await bob.repo.addLabelToGauge(gaugeId, bobLabel);
+    await alice.repo.removeGaugeMember(gaugeId, bob.uid);
+    await waitFor(gaugesOf(bob.repo), (gs) => gs.length === 0);
+    const results = await bob.repo.repairMemberships();
+    expect(results.flatMap((r) => r.joinedGaugeIds)).toEqual([]);
+    const gauge = await gaugeAs(alice.repo, gaugeId);
+    expect(gauge.members).toEqual([alice.uid]);
+    expect(gauge.labelIds).toEqual([]);
+  });
+
+  it('lets the creator remove a label member, and ends the invites of all devices', async () => {
+    const { alice, bob, gaugeId, labelId } = await sharedGauge();
+    await gaugeAs(bob.repo, gaugeId);
+    const bobInvite = await bob.repo.createInvite(labelId);
+    const aliceInvite = await alice.repo.createInvite(labelId);
+    await alice.repo.removeLabelMember(labelId, bob.uid);
+    await waitFor(labelsOf(bob.repo), (ls) => ls.length === 0);
+    await waitFor(gaugesOf(bob.repo), (gs) => gs.length === 0);
+    for (const invite of [bobInvite, aliceInvite]) {
+      await expect(bob.repo.joinByInvite(invite)).rejects.toMatchObject({ code: 'permission-denied' });
+    }
+    expect((await gaugeAs(alice.repo, gaugeId)).members).toEqual([alice.uid]);
+  });
+
+  it('tells that a deleted invite is gone', async () => {
+    const alice = await newUser();
+    const labelId = await saved(alice.repo.createLabel('Home'));
+    const invite = await alice.repo.createInvite(labelId);
+    expect(await alice.repo.inviteExists(labelId, invite.code)).toBe(true);
+    await alice.repo.revokeAllInvites(labelId);
+    expect(await alice.repo.inviteExists(labelId, invite.code)).toBe(false);
+  });
+
   it('sets a name and gets profiles by ID', async () => {
     const alice = await newUser();
     const bob = await newUser();

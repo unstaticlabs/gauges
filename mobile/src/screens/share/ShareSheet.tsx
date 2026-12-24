@@ -13,6 +13,7 @@ import {
   useNow,
   useReloadProfiles,
   useSession,
+  useToast,
 } from '@/state';
 import { AvatarStack, avatarColors, Button, QrCode, Sheet } from '@/ui/components';
 import { confirm } from '@/ui/platform';
@@ -67,7 +68,9 @@ export function ShareSheet({ label, visible, onClose }: ShareSheetProps) {
   const resolveInvite = useCallback(async (): Promise<InvitePayload> => {
     if (!uid) throw new Error('No user');
     const stored = await getStoredInvite(uid, label.id);
-    return isUsable(stored, Date.now()) ? stored : createInvite();
+    // Another device or member can have ended the stored link.
+    const live = isUsable(stored, Date.now()) && (await getRepository().inviteExists(label.id, stored.code));
+    return live ? stored! : createInvite();
   }, [createInvite, label.id, uid]);
 
   const load = useCallback(() => {
@@ -117,6 +120,14 @@ export function ShareSheet({ label, visible, onClose }: ShareSheetProps) {
     try {
       // A failed revoke must not leave the old link working, so it comes first.
       await withTimeout(getRepository().revokeInvite(label.id, old.code), SERVER_WAIT_MS);
+      // The creator also ends the invites that other devices made. Rules
+      // that are older than this app refuse the list: the link above is
+      // revoked in all cases.
+      if (label.createdBy === uid) {
+        await withTimeout(getRepository().revokeAllInvites(label.id), SERVER_WAIT_MS).catch((error) => {
+          if ((error as { code?: string }).code !== 'permission-denied') throw error;
+        });
+      }
       await setStoredInvite(uid, label.id, null, Date.now());
       const invite = await createInvite();
       setState({ status: 'ready', invite });
@@ -177,7 +188,8 @@ export function ShareSheet({ label, visible, onClose }: ShareSheetProps) {
         </>
       ) : null}
 
-      <MembersList label={label} />
+      {/* A removal ends all invites, so the sheet makes a new one. */}
+      <MembersList label={label} onRemoved={retry} />
 
       {state.status === 'ready' ? (
         <Button
@@ -195,11 +207,34 @@ export function ShareSheet({ label, visible, onClose }: ShareSheetProps) {
 }
 
 /** The members of the label, each with an avatar and a name. */
-function MembersList({ label }: { label: Label }) {
+function MembersList({ label, onRemoved }: { label: Label; onRemoved: () => void }) {
   const { colors, spacing, typography } = useTheme();
   const { user } = useSession();
   const { people } = useAvatarPeople(label.members);
   const memberColors = avatarColors(label.members);
+  const showToast = useToast();
+  const creator = user?.uid === label.createdBy;
+
+  const remove = async (id: string, name: string) => {
+    const ok = await confirm({
+      title: t.share.removeConfirmTitle(name),
+      message: t.share.removeConfirmBody,
+      confirmLabel: t.share.remove,
+      cancelLabel: t.common.cancel,
+      destructive: true,
+    });
+    if (!ok) return;
+    getRepository()
+      .removeLabelMember(label.id, id)
+      .then(async () => {
+        // The stored link is gone on the server. Forget it before the reload,
+        // so that the sheet makes a new one.
+        if (user) await setStoredInvite(user.uid, label.id, null, Date.now());
+        onRemoved();
+      })
+      .catch((error) => showToast({ message: errorMessage(error, t), tone: 'error' }));
+  };
+
   return (
     <View style={{ gap: spacing.sm }}>
       <Text style={[typography.section, { color: colors.text }]} accessibilityRole="header">
@@ -219,6 +254,14 @@ function MembersList({ label }: { label: Label }) {
             <Text style={[typography.body, { color: colors.text }]} numberOfLines={1}>
               {shown}
             </Text>
+            {creator && person.id !== user?.uid ? (
+              <Button
+                label={t.share.remove}
+                variant="plain"
+                onPress={() => remove(person.id, name)}
+                testID={`remove-member-${name}`}
+              />
+            ) : null}
           </View>
         );
       })}

@@ -9,12 +9,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getRepository, NAME_MAX_LENGTH } from '@/data';
 import { archivedGauges, type Gauge, type Label, labelAvatarOrder, labelEmoji } from '@/domain';
 import { errorMessage, formatRelative, relativeFormatter, t } from '@/i18n';
-import { useGauges, useLabels, useMyName, useNow, useSession, useToast } from '@/state';
+import { useGauges, useLabels, useMyName, useNow, useProfileNames, useSession, useToast } from '@/state';
 import { Button, Icon, IconButton, TextField } from '@/ui/components';
 import { confirm } from '@/ui/platform';
 import { useTheme } from '@/ui/theme';
 
 import { AccountSection } from '../account/AccountSection';
+import { canDeleteGauge } from '../gauge/permissions';
 import { MemberAvatars } from '../labels/MemberAvatars';
 import { Section } from '../Section';
 import { WebsiteLinks } from '../WebsiteLinks';
@@ -208,12 +209,14 @@ function ArchivedSection() {
   const { colors, spacing, typography } = useTheme();
   const gauges = useGauges();
   const now = useNow();
+  const { user } = useSession();
   const showToast = useToast();
   const archived = useMemo(
     () => archivedGauges(gauges.items).sort((a, b) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0)),
     [gauges.items],
   );
 
+  const creatorNames = useProfileNames(archived.map((gauge) => gauge.createdBy));
   const fail = (error: unknown) => showToast({ message: errorMessage(error, t), tone: 'error' });
 
   const restore = (gauge: Gauge) => {
@@ -264,13 +267,15 @@ function ArchivedSection() {
               onPress={() => restore(gauge)}
               testID={`restore-${gauge.name}`}
             />
-            <IconButton
-              icon="trash"
-              label={`${t.common.delete}: ${gauge.name}`}
-              color={colors.danger}
-              onPress={() => remove(gauge)}
-              testID={`delete-${gauge.name}`}
-            />
+            {canDeleteGauge(gauge, user?.uid, creatorNames.get(gauge.createdBy)) ? (
+              <IconButton
+                icon="trash"
+                label={`${t.common.delete}: ${gauge.name}`}
+                color={colors.danger}
+                onPress={() => remove(gauge)}
+                testID={`delete-${gauge.name}`}
+              />
+            ) : null}
           </Animated.View>
         ))}
       </View>

@@ -491,6 +491,33 @@ describe('delete account', () => {
     expect(ann.repo.currentUser()!.uid).not.toBe(annUser.uid);
   });
 
+  it('asks for a new login before it deletes any data', async () => {
+    let skew = 0;
+    const app = `device-old-login`;
+    const repo = createWebRepository({
+      appName: app,
+      emulator: emulator(),
+      store: memoryDeviceStore(),
+      idTokenFor: (provider: LoginProvider) => (provider === 'google' ? googleToken('cy') : appleToken('cy')),
+      now: () => Date.now() + skew,
+    });
+    await repo.logIn('google', never);
+    const uid = repo.currentUser()!.uid;
+    await repo.setMyName('Cy');
+    const gauge = repo.createGauge({ name: 'Plants', repeatDays: 3, curve: 'linear' });
+    await gauge.saved;
+    skew = 60 * 60 * 1000;
+
+    await expect(repo.deleteAccount()).rejects.toMatchObject({ code: 'requires-recent-login' });
+    expect(await adminGet(`gauges/${gauge.id}`)).not.toBeNull();
+    expect(await adminGet(`users/${uid}`)).not.toBeNull();
+
+    skew = 0;
+    await repo.deleteAccount();
+    expect(await adminGet(`gauges/${gauge.id}`)).toBeNull();
+    expect(repo.currentUser()).toBeNull();
+  });
+
   it('deletes an anonymous account', async () => {
     const phone = newDevice('ann');
     await phone.repo.signInAnonymously();

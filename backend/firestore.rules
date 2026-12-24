@@ -6,8 +6,9 @@ rules_version = '2';
 //   users/{uid}                       a profile. The owner writes it.
 //   gauges/{gaugeId}                  a chore. `members` is the access list.
 //   labels/{labelId}                  a label. `members` is the access list.
-//   labels/{labelId}/invites/{code}   an invite. Nobody reads it. The rules
-//                                     check that it exists.
+//   labels/{labelId}/invites/{code}   an invite. A member reads it by its
+//                                     code. Only the creator of the label
+//                                     lists them, to delete them.
 //   handovers/{code}                  a hand-over for an account merge.
 //                                     Nobody reads it. See below.
 //
@@ -50,6 +51,24 @@ service cloud.firestore {
 
     function validCode(code) {
       return code is string && code.matches('^[A-Za-z0-9_-]{32,64}$');
+    }
+
+    // An invite or a hand-over lives 7 days. The one day more is for a
+    // device clock that is ahead.
+    function validExpiry(t) {
+      return t is timestamp
+        && t > request.time
+        && t < request.time + duration.value(8, 'd');
+    }
+
+    // One new entry of the history: the caller, at a real time. The two days
+    // are for a device clock that is ahead.
+    function validExecution(e) {
+      return e is map
+        && e.keys().hasOnly(['at', 'by'])
+        && e.at is timestamp
+        && e.at < request.time + duration.value(2, 'd')
+        && e.by == me();
     }
 
     function handoverPath(code) {
@@ -200,8 +219,19 @@ service cloud.firestore {
           && removed.difference([me()].toSet()).intersection(nd.members.toSet()).size() == 0;
       }
 
+      // The history grows by one checked entry at a time (a "Done"), and has
+      // a limit. An edit of a time or an account merge keeps the length.
+      function historyOk(od, nd) {
+        return nd.executions.size() <= od.executions.size()
+          || (nd.executions.size() == od.executions.size() + 1
+              && nd.executions.size() <= 5000
+              && nd.executions.hasAll(od.executions)
+              && validExecution(nd.executions[od.executions.size()]));
+      }
+
       function memberUpdate(od, nd) {
         return me() in od.members
+          && historyOk(od, nd)
           && nd.createdBy == od.createdBy
           && nd.createdAt == od.createdAt
           && labelsAddedOk(od, nd)
@@ -259,7 +289,13 @@ service cloud.firestore {
             || selfJoin(resource.data, request.resource.data)
             || gaugeClaim(resource.data, request.resource.data));
 
-      allow delete: if signedIn() && me() in resource.data.members;
+      // The creator deletes a gauge for all. A member deletes it when they
+      // are the only one, or when the creator has no account anymore (an
+      // account delete removes the profile).
+      allow delete: if signedIn() && me() in resource.data.members
+        && (resource.data.createdBy == me()
+            || resource.data.members.size() == 1
+            || !exists(/databases/$(database)/documents/users/$(resource.data.createdBy)));
     }
 
     // ---------------------------------------------------------------------
@@ -287,11 +323,13 @@ service cloud.firestore {
 
     match /labels/{labelId} {
 
-      function validInvite(code) {
+      // An invite works while its maker is a member, and for 7 days at most.
+      // This also ends older invites with no expiry or a far one.
+      function validInvite(code, od) {
         return validCode(code)
           && exists(invitePath(labelId, code))
-          && (get(invitePath(labelId, code)).data.expiresAt == null
-              || get(invitePath(labelId, code)).data.expiresAt > request.time);
+          && get(invitePath(labelId, code)).data.createdBy in od.members
+          && validExpiry(get(invitePath(labelId, code)).data.expiresAt);
       }
 
       // A member renames the label, changes its emoji or its `aggregate`,
@@ -305,6 +343,16 @@ service cloud.firestore {
                   && nd.members.size() == od.members.size() - 1));
       }
 
+      // The creator removes one other member.
+      function labelCreatorRemove(od, nd) {
+        return me() == od.createdBy
+          && me() in od.members
+          && me() in nd.members
+          && nd.diff(od).affectedKeys().hasOnly(['members'])
+          && od.members.toSet().hasAll(nd.members)
+          && nd.members.size() == od.members.size() - 1;
+      }
+
       // A user that is not a member adds only their own ID, and proves the
       // invite with `joinCode`.
       function labelJoin(od, nd) {
@@ -312,7 +360,7 @@ service cloud.firestore {
           && nd.diff(od).affectedKeys().hasOnly(['members', 'joinCode'])
           && nd.members.toSet() == od.members.toSet().union([me()].toSet())
           && nd.members.size() == od.members.size() + 1
-          && validInvite(nd.joinCode);
+          && validInvite(nd.joinCode, od);
       }
 
       // A claim (see Hand-overs) has two steps. Step 1: the caller adds only
@@ -345,6 +393,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && ((request.resource.data.createdBy == resource.data.createdBy
              && (labelMemberUpdate(resource.data, request.resource.data)
+                 || labelCreatorRemove(resource.data, request.resource.data)
                  || labelJoin(resource.data, request.resource.data)))
             || labelClaim(resource.data, request.resource.data));
 
@@ -353,9 +402,16 @@ service cloud.firestore {
         && (resource.data.members.size() == 1 || resource.data.createdBy == me());
 
       match /invites/{code} {
-        allow get, list: if false;
+        // A member who has the code reads the invite, to see that it still
+        // exists before the app shows it again.
+        allow get: if signedIn() && me() in get(labelPath(labelId)).data.members;
+        // The creator of the label lists the invites, to delete them all.
+        allow list: if signedIn()
+          && me() == get(labelPath(labelId)).data.createdBy
+          && me() in get(labelPath(labelId)).data.members;
 
-        // An invite is valid until a member deletes it, or until `expiresAt`.
+        // An invite is valid until a member deletes it, or until `expiresAt`,
+        // at most 8 days ahead.
         allow create: if signedIn()
           && me() in get(labelPath(labelId)).data.members
           && validCode(code)
@@ -363,9 +419,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['createdBy', 'createdAt', 'expiresAt'])
           && request.resource.data.createdBy == me()
           && request.resource.data.createdAt is timestamp
-          && (request.resource.data.expiresAt == null
-              || (request.resource.data.expiresAt is timestamp
-                  && request.resource.data.expiresAt > request.time));
+          && validExpiry(request.resource.data.expiresAt);
 
         allow update: if false;
 

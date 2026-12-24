@@ -23,6 +23,9 @@ import {
 } from '@/state';
 import { fonts, useTheme } from '@/ui/theme';
 
+// A render error shows a screen with "Retry", not a blank page.
+export { ErrorBoundary } from 'expo-router';
+
 // A deep link (for example an invite) opens on top of the home screen, so
 // that the back button leads home.
 export const unstable_settings = { anchor: 'index' };
