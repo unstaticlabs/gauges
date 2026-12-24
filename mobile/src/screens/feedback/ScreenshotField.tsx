@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { Button } from '@/ui/components';
@@ -16,6 +16,8 @@ export interface ScreenshotFieldProps {
   onChange: (value: ScreenshotDraft | null) => void;
   /** Called with the answer of each delete of a copy: `true` when no copy is left. */
   onDiscard?: (deleted: boolean) => void;
+  /** While a send runs: "Add a screenshot", "Edit the marks", and "Remove" are off. The preview stays. */
+  disabled?: boolean;
 }
 
 const PREVIEW_HEIGHT = 160;
@@ -35,7 +37,7 @@ export function discardScreenshot(draft: ScreenshotDraft | null | undefined): Pr
  * a preview with its marks, "Edit the marks", and "Remove". Nothing is
  * picked without a press of the user.
  */
-export function ScreenshotField({ value, onChange, onDiscard }: ScreenshotFieldProps) {
+export function ScreenshotField({ value, onChange, onDiscard, disabled = false }: ScreenshotFieldProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState(false);
@@ -67,8 +69,18 @@ export function ScreenshotField({ value, onChange, onDiscard }: ScreenshotFieldP
   if (!value) {
     return (
       <View style={{ gap: spacing.xs }}>
-        <Button label={t.screenshot.add} icon="image" variant="secondary" onPress={() => void add()} testID="screenshot-add" />
-        <Text style={[typography.caption, { color: colors.textMuted }]}>{t.screenshot.addHelp}</Text>
+        <Button
+          label={t.screenshot.add}
+          icon="image"
+          variant="secondary"
+          onPress={() => void add()}
+          disabled={disabled}
+          testID="screenshot-add"
+        />
+        {/* On the web, the app runs on a computer too: the help does not name the buttons of a phone. */}
+        <Text style={[typography.caption, { color: colors.textMuted }]}>
+          {Platform.OS === 'web' ? t.screenshot.addHelpWeb : t.screenshot.addHelp}
+        </Text>
         {error && (
           <Text style={[typography.caption, { color: colors.danger }]} accessibilityRole="alert">
             {t.screenshot.openError}
@@ -97,16 +109,24 @@ export function ScreenshotField({ value, onChange, onDiscard }: ScreenshotFieldP
       </View>
       <Text style={[typography.bodyStrong, { color: colors.text }]}>{t.screenshot.added}</Text>
       <View style={[styles.actions, { gap: spacing.sm }]}>
-        <Button label={t.screenshot.editMarks} icon="edit" variant="secondary" onPress={() => setEditing(true)} testID="screenshot-edit" />
+        <Button
+          label={t.screenshot.editMarks}
+          icon="edit"
+          variant="secondary"
+          onPress={() => setEditing(true)}
+          disabled={disabled}
+          testID="screenshot-edit"
+        />
         <Button
           label={t.screenshot.remove}
           icon="trash"
           variant="danger"
           onPress={() => void confirmRemove().then((yes) => yes && remove())}
+          disabled={disabled}
           testID="screenshot-remove"
         />
       </View>
-      {editing && (
+      {editing && !disabled && (
         <MarkupScreen
           draft={value}
           onDone={(marks) => {

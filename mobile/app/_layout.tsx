@@ -6,12 +6,13 @@ import { IBMPlexSans_700Bold } from '@expo-google-fonts/ibm-plex-sans/700Bold';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { t } from '@/i18n';
-import { AppGate } from '@/screens';
+import { AppGate, clearPickedImages } from '@/screens';
 import {
   DataProvider,
   HomeViewProvider,
@@ -37,6 +38,11 @@ export default function RootLayout() {
     IBMPlexSans_600SemiBold,
     IBMPlexSans_700Bold,
   });
+
+  // A copy of a picked screenshot can stay after a crash with a screenshot in the feedback form: it goes now.
+  useEffect(() => {
+    void clearPickedImages();
+  }, []);
 
   if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
 

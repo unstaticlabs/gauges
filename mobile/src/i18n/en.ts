@@ -365,6 +365,8 @@ export const en = {
     leavesWeb: 'What leaves your device',
     item: {
       message: 'Your message and its type',
+      /** Second in the list, only when a screenshot is in the form. The preview is above the list. */
+      screenshot: 'Your screenshot, as the preview above shows it. Its date, place, and device model are not sent.',
       app: (version: string, platform: string) => `Gauges ${version} on ${platform}`,
       email: (email: string) => `Your email: ${email}`,
       reference: 'A random reference for this message',
@@ -419,7 +421,23 @@ export const en = {
     /** The app cannot always tell no network from a service that does not answer: this text is true in both cases. */
     offline: 'Could not reach Gauges. Your message stays here. Check your connection, then try again.',
     rateLimited: 'Too many messages for now. Your message stays here. Try again in an hour. If it still does not go, try again tomorrow.',
+    /** The same errors when the message carries a screenshot: "Your message stays here" could make the user fear for the screenshot. */
+    offlineWithScreenshot:
+      'Could not reach Gauges. Your message and your screenshot stay here. Check your connection, then try again.',
+    rateLimitedWithScreenshot:
+      'Too many messages for now. Your message and your screenshot stay here. Try again in an hour. If it still does not go, try again tomorrow.',
+    /** A screenshot and no message: the request needs a message. Not an error. */
+    needMessage: 'Write a message to send your screenshot.',
+    /** The first step of a send with a screenshot: the merge of the marks (15 seconds at most). */
+    preparing: 'Preparing your screenshot…',
+    /** The second step: the request (60 seconds at most). Change the text if that limit changes. */
+    sendingScreenshot: 'Sending your message and screenshot… It can take up to a minute.',
+    prepareFailed: 'Could not prepare your screenshot. Your message and your marks stay here. Try again, or remove the screenshot to send without it.',
+    /** Send stays off while the same screenshot, with the same marks, is in the form. */
+    tooLarge: 'This screenshot is too large to send, even made smaller. Remove it, then send your message or add another screenshot.',
     unsavedTitle: 'Discard your message?',
+    /** Leaving the form with a screenshot and no text. */
+    unsavedScreenshotTitle: 'Discard your screenshot?',
     unsavedBody: 'It is not saved on this phone.',
     unsavedBodyWeb: 'It is not saved on this device.',
     discard: 'Discard',
@@ -430,6 +448,8 @@ export const en = {
   screenshot: {
     add: 'Add a screenshot',
     addHelp: "Take a screenshot with your phone's buttons first, then add it here.",
+    /** On the web, the app runs on a computer too. */
+    addHelpWeb: 'Take a screenshot first, then add it here.',
     added: 'Screenshot added',
     editMarks: 'Edit the marks',
     preview: 'Your screenshot, as it will be sent',

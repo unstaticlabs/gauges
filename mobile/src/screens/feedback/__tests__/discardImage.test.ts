@@ -15,6 +15,8 @@ const mockBroken = new Set<string>();
  * `/private/var`, and a listing can use either spelling.
  */
 const mockListing: { from: string; to: string } = { from: '', to: '' };
+/** When `true`, the fake device lists a subfolder with no "/" at the end of its address, as a file would be. */
+const mockBareFolders = { on: false };
 
 jest.mock('expo-file-system', () => {
   class File {
@@ -26,6 +28,12 @@ jest.mock('expo-file-system', () => {
       return mockFiles.has(this.uri);
     }
     delete() {
+      // A delete at the address of a folder takes the folder and all that it holds.
+      const inFolder = [...mockFiles].filter((path) => path.startsWith(`${this.uri}/`));
+      if (!mockFiles.has(this.uri) && inFolder.length > 0) {
+        for (const path of inFolder) mockFiles.delete(path);
+        return;
+      }
       if (!mockFiles.has(this.uri)) throw new Error('No such file');
       if (mockBroken.has(this.uri)) throw new Error('Not allowed');
       if (!mockKept.has(this.uri)) mockFiles.delete(this.uri);
@@ -34,7 +42,7 @@ jest.mock('expo-file-system', () => {
   class Directory {
     readonly uri: string;
     constructor(path: string) {
-      this.uri = path.endsWith('/') ? path : `${path}/`;
+      this.uri = path.endsWith('/') || mockBareFolders.on ? path : `${path}/`;
     }
     get exists() {
       return [...mockFiles].some((path) => path.startsWith(this.uri));
@@ -46,7 +54,7 @@ jest.mock('expo-file-system', () => {
         if (!path.startsWith(this.uri)) continue;
         const [first, ...rest] = path.slice(this.uri.length).split('/');
         if (rest.length === 0) entries.set(path, new File(listed(path)));
-        else entries.set(`${this.uri}${first}/`, new Directory(listed(`${this.uri}${first}/`)));
+        else entries.set(`${this.uri}${first}/`, new Directory(listed(`${this.uri}${first}${mockBareFolders.on ? '' : '/'}`)));
       }
       return [...entries.values()];
     }
@@ -67,6 +75,7 @@ beforeEach(() => {
   mockBroken.clear();
   mockListing.from = '';
   mockListing.to = '';
+  mockBareFolders.on = false;
   for (const path of [COPY, OTHER_COPY, ...ELSEWHERE]) mockFiles.add(path);
 });
 
@@ -145,6 +154,17 @@ describe('clearPickedImages', () => {
     await expect(clearPickedImages()).resolves.toBe(2);
     expect(mockFiles.has(ODD_NAME)).toBe(true);
     expect(mockFiles.has(IN_SUBFOLDER)).toBe(true);
+  });
+
+  it('leaves a subfolder with a simple name, listed with no "/" at the end', async () => {
+    // "a.b" looks like the name of a copy: only its kind, a folder, keeps it.
+    const inSimpleFolder = `${FOLDER}a.b/photo.jpg`;
+    mockFiles.add(inSimpleFolder);
+    mockBareFolders.on = true;
+    await expect(clearPickedImages()).resolves.toBe(1);
+    expect(mockFiles.has(inSimpleFolder)).toBe(true);
+    expect(mockFiles.has(COPY)).toBe(false);
+    expect(mockFiles.has(OTHER_COPY)).toBe(false);
   });
 
   it('counts as left a copy whose delete fails, and deletes the others', async () => {

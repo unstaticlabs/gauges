@@ -1,4 +1,4 @@
-import type { FeedbackRequest } from './request';
+import { type FeedbackRequest, hasImage } from './request';
 
 /**
  * - `sent`: the endpoint answered "created" (201) or "duplicate" (200) with
@@ -15,6 +15,16 @@ export type SendOutcome = 'sent' | 'rateLimited' | 'failed' | 'offline';
 
 /** How long a text message may take, from the tap to the answer, in milliseconds. */
 export const TEXT_TIMEOUT_MS = 30_000;
+
+/**
+ * How long a message with an image may take, in milliseconds: from the
+ * read of the sign-in proof to the answer. The merge of the image comes
+ * before, with its own limit, and does not count here.
+ */
+export const IMAGE_TIMEOUT_MS = 60_000;
+
+/** The time limit of a request: 60 seconds with an image, 30 without. */
+export const timeoutFor = (request: FeedbackRequest) => (hasImage(request) ? IMAGE_TIMEOUT_MS : TEXT_TIMEOUT_MS);
 
 export interface SendOptions {
   /** The address of the endpoint (`FEEDBACK_URL`). */

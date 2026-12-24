@@ -9,21 +9,46 @@ import type { FormStatus } from './draft';
  * - "Sent": no announcement. The focus goes to the title "Sent. Thank you!",
  *   so VoiceOver, TalkBack, and a web screen reader read it.
  * - An error after a send: its text.
+ * - With a screenshot, the start of the request after the merge: its text.
  * - "Remove the support code" and "Add the support code back": the new line.
  * - "Copy reference": "Reference copied".
  */
 
-/** The text of an error after a send. */
+/** The text of an error after a send, for a message with no screenshot. */
 export const STATUS_TEXT: Partial<Record<FormStatus, string>> = {
   failed: t.feedback.failed,
   offline: t.feedback.offline,
   rateLimited: t.feedback.rateLimited,
+  prepareFailed: t.feedback.prepareFailed,
+  tooLarge: t.feedback.tooLarge,
 };
 
-/** The text to announce when the status goes from `previous` to `next`: only when a send ends with an error. */
+/**
+ * The text of an error after a send. With a screenshot, "no network" and
+ * "too many messages" say that the screenshot stays too; "Could not send"
+ * stays word for word.
+ */
+export function statusText(status: FormStatus, withScreenshot: boolean): string | null {
+  if (withScreenshot && status === 'offline') return t.feedback.offlineWithScreenshot;
+  if (withScreenshot && status === 'rateLimited') return t.feedback.rateLimitedWithScreenshot;
+  return STATUS_TEXT[status] ?? null;
+}
+
+/**
+ * The text to announce when the status goes from `previous` to `next`:
+ * the error when a send ends with one, and, with a screenshot, the text of
+ * the request when it starts after the merge. The merge itself is not
+ * announced: it is often short, and the button says "Sending…".
+ */
+export function formAnnouncement(previous: FormStatus, next: FormStatus, withScreenshot: boolean): string | null {
+  if (withScreenshot && next === 'sending' && previous !== 'sending') return t.feedback.sendingScreenshot;
+  if (previous !== 'sending' && previous !== 'preparing') return null;
+  return statusText(next, withScreenshot);
+}
+
+/** The text to announce when a send of a message with no screenshot goes from `previous` to `next`. */
 export function sendAnnouncement(previous: FormStatus, next: FormStatus): string | null {
-  if (previous !== 'sending') return null;
-  return STATUS_TEXT[next] ?? null;
+  return formAnnouncement(previous, next, false);
 }
 
 /** The line of the support code after the user removed it or added it back. */

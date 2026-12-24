@@ -1,5 +1,6 @@
 import { t } from '@/i18n';
 
+import type { ScreenshotDraft } from './markup';
 import { type ProofContents, proofText, proofTitle } from './proof';
 
 /**
@@ -42,7 +43,8 @@ export type FeedbackField =
   | { key: 'app_version'; value: string }
   | { key: 'platform'; value: FeedbackPlatform }
   | { key: 'email'; value: string }
-  | { key: 'include_account_id'; value: true };
+  | { key: 'include_account_id'; value: true }
+  | { key: 'image_jpeg_base64'; value: string };
 
 /**
  * A request, ready to send. `body` is built one time from `fields`. The
@@ -52,6 +54,18 @@ export interface FeedbackRequest {
   reference: string;
   fields: readonly FeedbackField[];
   body: string;
+  /**
+   * The screenshot that the image of the body comes from: the picked image
+   * and its marks. It is not sent. The form uses it to know the content of
+   * the request, because a new merge of the same marks can give other bytes.
+   */
+  screenshot?: ScreenshotDraft;
+}
+
+/** The merged screenshot that a request carries: the JPEG file in base64, and what it was made from. */
+export interface RequestImage {
+  base64: string;
+  source: ScreenshotDraft;
 }
 
 export type FieldKey = FeedbackField['key'];
@@ -62,7 +76,7 @@ export type FieldKey = FeedbackField['key'];
  * user removed it, and the sign-in proof goes in a header, not in the body.
  */
 export interface LeavingItem {
-  key: 'message' | 'app' | 'email' | 'reference' | 'support_code' | 'sign_in_proof';
+  key: 'message' | 'screenshot' | 'app' | 'email' | 'reference' | 'support_code' | 'sign_in_proof';
   fields: FieldKey[];
   title?: string;
   text: string;
@@ -90,8 +104,14 @@ export function isSendable(draft: FeedbackDraft): boolean {
  * Builds the request. The message stays as the user typed it. An empty
  * email is left out. The support code adds `include_account_id`: the
  * endpoint then reads the user ID in the sign-in proof, never in the body.
+ * A merged screenshot adds `image_jpeg_base64`, and only then.
  */
-export function buildFeedbackRequest(draft: FeedbackDraft, context: FeedbackContext, reference: string): FeedbackRequest {
+export function buildFeedbackRequest(
+  draft: FeedbackDraft,
+  context: FeedbackContext,
+  reference: string,
+  image?: RequestImage,
+): FeedbackRequest {
   const email = draft.email.trim();
   const fields: FeedbackField[] = [
     { key: 'reference', value: reference },
@@ -102,8 +122,19 @@ export function buildFeedbackRequest(draft: FeedbackDraft, context: FeedbackCont
   ];
   if (email) fields.push({ key: 'email', value: email });
   if (draft.includeSupportCode) fields.push({ key: 'include_account_id', value: true });
+  if (image) fields.push({ key: 'image_jpeg_base64', value: image.base64 });
   const body = JSON.stringify(Object.fromEntries(fields.map((field) => [field.key, field.value])));
-  return { reference, fields, body };
+  return image ? { reference, fields, body, screenshot: image.source } : { reference, fields, body };
+}
+
+/**
+ * `true` when two screenshots are the same content: the same picked image
+ * (the same address) and the same marks. Two missing screenshots are the
+ * same too.
+ */
+export function sameScreenshot(a: ScreenshotDraft | null | undefined, b: ScreenshotDraft | null | undefined): boolean {
+  if (!a || !b) return !a && !b;
+  return a.image.uri === b.image.uri && JSON.stringify(a.marks) === JSON.stringify(b.marks);
 }
 
 /** The values of the fields of a request, by key. */
@@ -116,30 +147,52 @@ function valuesOf(request: FeedbackRequest): FieldValues {
 /**
  * `true` when the draft gives the same request: the same bytes with the
  * reference of `request`. An email with spaces around it counts as the
- * same, because the request leaves the spaces out.
+ * same, because the request leaves the spaces out. With a screenshot, the
+ * same content is also the same picked image with the same marks: the
+ * image of the request is then the one that it already carries, and the
+ * form never merges it again.
  */
-export function hasSameContent(draft: FeedbackDraft, request: FeedbackRequest): boolean {
+export function hasSameContent(
+  draft: FeedbackDraft,
+  request: FeedbackRequest,
+  screenshot: ScreenshotDraft | null = null,
+): boolean {
   const values = valuesOf(request);
   if (values.app_version === undefined || values.platform === undefined) return false;
+  if (!sameScreenshot(screenshot, request.screenshot)) return false;
   const context = { appVersion: values.app_version, platform: values.platform };
-  return buildFeedbackRequest(draft, context, request.reference).body === request.body;
+  const image =
+    request.screenshot && values.image_jpeg_base64 !== undefined
+      ? { base64: values.image_jpeg_base64, source: request.screenshot }
+      : undefined;
+  return buildFeedbackRequest(draft, context, request.reference, image).body === request.body;
 }
+
+/** `true` when the request carries an image. */
+export const hasImage = (request: FeedbackRequest) => request.fields.some((field) => field.key === 'image_jpeg_base64');
 
 /**
  * The list "What leaves your phone", from the request itself: the message
- * and its type, the app, the email if given, the reference, the support
- * code, and the sign-in proof.
+ * and its type, the screenshot, the app, the email if given, the
+ * reference, the support code, and the sign-in proof.
+ *
+ * The line of the screenshot shows as soon as a screenshot is in the form
+ * (`withScreenshot`), before Send merges it into the request: from then
+ * on, Send sends it.
  */
-export function leavesYourPhone(request: FeedbackRequest, proof: ProofContents): LeavingItem[] {
+export function leavesYourPhone(request: FeedbackRequest, proof: ProofContents, withScreenshot = false): LeavingItem[] {
   const values = valuesOf(request);
-  const items: LeavingItem[] = [
-    { key: 'message', fields: ['message', 'kind'], text: t.feedback.item.message },
+  const items: LeavingItem[] = [{ key: 'message', fields: ['message', 'kind'], text: t.feedback.item.message }];
+  if (withScreenshot || values.image_jpeg_base64 !== undefined) {
+    items.push({ key: 'screenshot', fields: ['image_jpeg_base64'], text: t.feedback.item.screenshot });
+  }
+  items.push(
     {
       key: 'app',
       fields: ['app_version', 'platform'],
       text: t.feedback.item.app(values.app_version ?? '', t.feedback.platforms[values.platform ?? 'web']),
     },
-  ];
+  );
   if (values.email !== undefined) items.push({ key: 'email', fields: ['email'], text: t.feedback.item.email(values.email) });
   items.push({ key: 'reference', fields: ['reference'], text: t.feedback.item.reference });
   items.push(

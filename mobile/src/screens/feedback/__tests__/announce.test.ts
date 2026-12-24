@@ -1,4 +1,4 @@
-import { announceWith, nextLiveText, sendAnnouncement, supportCodeAnnouncement } from '../announce';
+import { announceWith, formAnnouncement, nextLiveText, sendAnnouncement, statusText, supportCodeAnnouncement } from '../announce';
 
 describe('what screen readers hear', () => {
   it('after a send: the text of the error, and nothing for "Sent" (the focus goes to its title)', () => {
@@ -41,5 +41,38 @@ describe('what screen readers hear', () => {
     expect(announceWith('ios')).toBe('announce');
     expect(announceWith('android')).toBe('announce');
     expect(announceWith('web')).toBe('liveRegion');
+  });
+});
+
+describe('with a screenshot', () => {
+  it('"no network" and "too many messages" say that the screenshot stays; "Could not send" does not change', () => {
+    expect(statusText('offline', true)).toBe(
+      'Could not reach Gauges. Your message and your screenshot stay here. Check your connection, then try again.',
+    );
+    expect(statusText('rateLimited', true)).toBe(
+      'Too many messages for now. Your message and your screenshot stay here. Try again in an hour. If it still does not go, try again tomorrow.',
+    );
+    expect(statusText('failed', true)).toBe(statusText('failed', false));
+    expect(statusText('offline', false)).toBe('Could not reach Gauges. Your message stays here. Check your connection, then try again.');
+  });
+
+  it('the start of the request is heard once, after the merge; the merge is not', () => {
+    expect(formAnnouncement('editing', 'preparing', true)).toBeNull();
+    expect(formAnnouncement('preparing', 'sending', true)).toBe('Sending your message and screenshot… It can take up to a minute.');
+    // "Try again" with the kept request: no merge, the request starts at once.
+    expect(formAnnouncement('offline', 'sending', true)).toBe('Sending your message and screenshot… It can take up to a minute.');
+    expect(formAnnouncement('sending', 'sending', true)).toBeNull();
+    expect(formAnnouncement('editing', 'sending', false)).toBeNull();
+  });
+
+  it('a failed merge is heard once', () => {
+    expect(formAnnouncement('preparing', 'prepareFailed', true)).toBe(
+      'Could not prepare your screenshot. Your message and your marks stay here. Try again, or remove the screenshot to send without it.',
+    );
+    expect(formAnnouncement('preparing', 'tooLarge', true)).toBe(
+      'This screenshot is too large to send, even made smaller. Remove it, then send your message or add another screenshot.',
+    );
+    expect(formAnnouncement('tooLarge', 'tooLarge', true)).toBeNull();
+    expect(formAnnouncement('sending', 'offline', true)).toBe(statusText('offline', true));
   });
 });

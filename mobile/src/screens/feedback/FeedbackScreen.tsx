@@ -14,8 +14,12 @@ import { confirm, useAndroidKeyboardHeight } from '@/ui/platform';
 import { fonts, useTheme } from '@/ui/theme';
 
 import { Section } from '../Section';
-import { sendAnnouncement, STATUS_TEXT, supportCodeAnnouncement } from './announce';
-import { canSend, editDraft, finishSending, type FormState, type FormStatus, openForm, startSending } from './draft';
+import { ActivityBar } from './ActivityBar';
+import { formAnnouncement, statusText, supportCodeAnnouncement } from './announce';
+import { screenshotCleanup } from './cleanup';
+import { canSend, editDraft, editScreenshot, type FormState, type FormStatus, isBusy, openForm } from './draft';
+import type { ScreenshotDraft } from './markup';
+import { useImageMerger } from './mergeImage';
 import { type ProofContents, readProof, shownProof } from './proof';
 import {
   buildFeedbackRequest,
@@ -24,12 +28,15 @@ import {
   type FeedbackContext,
   type FeedbackDraft,
   type FeedbackKind,
+  hasMessage,
   isEmailValid,
   leavesYourPhone,
   MESSAGE_MAX_LENGTH,
   MESSAGE_WARN_AT,
 } from './request';
+import { ScreenshotField } from './ScreenshotField';
 import { sendFeedback } from './send';
+import { createSubmitter } from './submit';
 import { useAnnouncer } from './useAnnouncer';
 
 const MAX_WIDTH = 640;
@@ -92,13 +99,29 @@ function useProofContents(): [ProofContents, (token: string) => void] {
   return [shownProof(read, user), take];
 }
 
+/**
+ * Deletes what the device keeps of a screenshot: the folder of the picker
+ * is emptied when the form opens, and the copy of the picked image goes
+ * when the form closes (see `cleanup.ts`).
+ */
+function useScreenshotCleanup(screenshot: ScreenshotDraft | null) {
+  const latest = useRef(screenshot);
+  useEffect(() => {
+    latest.current = screenshot;
+  }, [screenshot]);
+  useEffect(() => {
+    void screenshotCleanup.opened();
+    return () => void screenshotCleanup.left(latest.current);
+  }, []);
+}
+
 function FeedbackForm({ url }: { url: string }) {
   const { colors, spacing } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useAndroidKeyboardHeight();
   const [form, setForm] = useState<FormState>(() => openForm(randomUUID));
   const [proof, takeProof] = useProofContents();
-  const sending = useRef(false);
+  const merger = useImageMerger();
   const mounted = useRef(true);
   useEffect(
     () => () => {
@@ -106,31 +129,45 @@ function FeedbackForm({ url }: { url: string }) {
     },
     [],
   );
+  useScreenshotCleanup(form.screenshot);
 
   const draftHasContent = form.draft.message.trim() !== '' || form.draft.email.trim() !== '';
-  const { leave } = useDiscardPrompt(draftHasContent && form.status !== 'sent');
+  const { leave } = useDiscardPrompt(
+    (draftHasContent || form.screenshot !== null) && form.status !== 'sent',
+    draftHasContent ? t.feedback.unsavedTitle : t.feedback.unsavedScreenshotTitle,
+  );
   const { announce, region } = useAnnouncer('feedback-live');
-  useSendAnnouncement(form.status, announce);
+  useSendAnnouncement(form.status, form.screenshot !== null, announce);
 
   const edit = (patch: Partial<FeedbackDraft>) => setForm((current) => editDraft(current, patch, randomUUID));
+  const editShot = (screenshot: ScreenshotDraft | null) => setForm((current) => editScreenshot(current, screenshot, randomUUID));
 
-  const send = async () => {
-    // One request for each tap, also on a fast double tap.
-    if (sending.current) return;
-    const next = startSending(form, FEEDBACK_CONTEXT);
-    if (next === form || !next.prepared) return;
-    sending.current = true;
-    setForm(next);
-    // The proof goes to the configured address only, and stays inside `sendFeedback`.
-    const outcome = await sendFeedback({
-      url,
-      getProof: () => getRepository().signInProof(),
-      onProof: takeProof,
-      request: next.prepared,
-      fetch: (input, init) => fetch(input, init),
+  // One merge and one request for each tap, also on a fast double tap: the submitter runs one send at a time.
+  // It is made at the first tap; what it calls does not change while the form is open.
+  const submitter = useRef<ReturnType<typeof createSubmitter> | null>(null);
+  const send = () => {
+    submitter.current ??= createSubmitter({
+      context: FEEDBACK_CONTEXT,
+      merge: (screenshot) => merger.merge(screenshot),
+      // The proof goes to the configured address only, and stays inside `sendFeedback`.
+      send: (request, timeoutMs) =>
+        sendFeedback({
+          url,
+          getProof: () => getRepository().signInProof(),
+          onProof: takeProof,
+          request,
+          fetch: (input, init) => fetch(input, init),
+          timeoutMs,
+        }),
+      newReference: randomUUID,
+      onState: (next) => {
+        if (mounted.current) setForm(next);
+      },
+      isOpen: () => mounted.current,
+      // The screenshot left with the message: its copy leaves the device.
+      onSent: (screenshot) => void screenshotCleanup.left(screenshot),
     });
-    sending.current = false;
-    if (mounted.current) setForm((current) => finishSending(current, outcome, randomUUID));
+    void submitter.current.submit(form);
   };
 
   return (
@@ -153,10 +190,11 @@ function FeedbackForm({ url }: { url: string }) {
         {form.status === 'sent' && form.sentReference ? (
           <SentPanel reference={form.sentReference} email={form.sentEmail} onClose={leave} />
         ) : (
-          <FormFields form={form} proof={proof} onEdit={edit} onSend={send} announce={announce} />
+          <FormFields form={form} proof={proof} onEdit={edit} onScreenshot={editShot} onSend={send} announce={announce} />
         )}
       </View>
       {region}
+      {merger.renderer}
     </ScrollView>
   );
 }
@@ -165,26 +203,33 @@ function FormFields({
   form,
   proof,
   onEdit,
+  onScreenshot,
   onSend,
   announce,
 }: {
   form: FormState;
   proof: ProofContents;
   onEdit: (patch: Partial<FeedbackDraft>) => void;
+  onScreenshot: (screenshot: ScreenshotDraft | null) => void;
   onSend: () => void;
   announce: (text: string) => void;
 }) {
   const { colors, spacing, typography } = useTheme();
-  const { draft, status } = form;
-  const busy = status === 'sending';
+  const { draft, status, screenshot } = form;
+  const busy = isBusy(form);
   const [emailTouched, setEmailTouched] = useState(false);
   // The list shows the request that Send sends: the prepared one after a
-  // first try, else the one that the draft makes now.
+  // first try, else the one that the draft makes now. A screenshot in the
+  // form has its line from the start, before Send merges it.
   const request = form.prepared ?? buildFeedbackRequest(draft, FEEDBACK_CONTEXT, form.reference);
-  const items = leavesYourPhone(request, proof);
-  const statusText = STATUS_TEXT[status];
+  const items = leavesYourPhone(request, proof, screenshot !== null);
+  const error = statusText(status, screenshot !== null);
+  // The area above Send shows one thing at a time: the error first, then the step of a send with a screenshot, then the hint.
+  const phase =
+    screenshot && status === 'preparing' ? t.feedback.preparing : screenshot && status === 'sending' ? t.feedback.sendingScreenshot : null;
+  const hint = screenshot && !error && !phase && !hasMessage(draft) ? t.feedback.needMessage : null;
   // After "too many messages", an immediate new try would fail too: the button stays "Send".
-  const retry = status === 'failed' || status === 'offline';
+  const retry = status === 'failed' || status === 'offline' || status === 'prepareFailed';
   const left = MESSAGE_MAX_LENGTH - draft.message.length;
   const emailError = emailTouched && !isEmailValid(draft.email) ? t.feedback.emailInvalid : null;
   const leaveEmail = () => {
@@ -220,6 +265,8 @@ function FormFields({
         inputStyle={styles.message}
         testID="feedback-message"
       />
+
+      <ScreenshotField value={screenshot} onChange={onScreenshot} disabled={busy} />
 
       <TextField
         label={t.feedback.email}
@@ -269,10 +316,21 @@ function FormFields({
       </Section>
 
       <View style={{ gap: spacing.sm }}>
-        {/* Screen readers hear this text through the announcer of the screen, once. */}
-        {statusText ? (
+        {/* Screen readers hear the error and the step of the send through the announcer of the screen, once. */}
+        {error ? (
           <Text style={[typography.callout, { color: colors.danger }]} testID="feedback-status">
-            {statusText}
+            {error}
+          </Text>
+        ) : phase ? (
+          <>
+            <Text style={[typography.callout, { color: colors.text }]} testID="feedback-phase">
+              {phase}
+            </Text>
+            <ActivityBar />
+          </>
+        ) : hint ? (
+          <Text style={[typography.callout, { color: colors.textMuted }]} testID="feedback-hint">
+            {hint}
           </Text>
         ) : null}
         <Button
@@ -421,14 +479,18 @@ function SentPanel({ reference, email, onClose }: { reference: string; email: st
   );
 }
 
-/** Screen readers hear the error of a send once, when the send ends. "Sent" moves the focus instead. */
-function useSendAnnouncement(status: FormStatus, announce: (text: string) => void) {
+/**
+ * Screen readers hear the error of a send once, when the send ends, and,
+ * with a screenshot, the text of the request once, when it starts. "Sent"
+ * moves the focus instead.
+ */
+function useSendAnnouncement(status: FormStatus, withScreenshot: boolean, announce: (text: string) => void) {
   const previous = useRef<FormStatus>(status);
   useEffect(() => {
-    const text = sendAnnouncement(previous.current, status);
+    const text = formAnnouncement(previous.current, status, withScreenshot);
     previous.current = status;
     if (text) announce(text);
-  }, [status, announce]);
+  }, [status, withScreenshot, announce]);
 }
 
 /**
@@ -450,15 +512,15 @@ function useFocusOnMount() {
   return ref;
 }
 
-/** Asks before the user leaves a form with a text that was not sent: the form keeps nothing. */
-function useDiscardPrompt(unsent: boolean): { leave: () => void } {
+/** Asks before the user leaves a form with a text or a screenshot that was not sent: the form keeps nothing. */
+function useDiscardPrompt(unsent: boolean, title: string): { leave: () => void } {
   const navigation = useNavigation();
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
 
   usePreventRemove(unsent && !leaving, ({ data }) => {
     void confirm({
-      title: t.feedback.unsavedTitle,
+      title,
       message: ON_WEB ? t.feedback.unsavedBodyWeb : t.feedback.unsavedBody,
       confirmLabel: t.feedback.discard,
       cancelLabel: t.feedback.keepWriting,
