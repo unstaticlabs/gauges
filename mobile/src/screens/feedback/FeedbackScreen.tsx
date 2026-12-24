@@ -3,13 +3,13 @@ import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
 import { Redirect, useNavigation, usePreventRemove, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DataError, FEEDBACK_URL, getRepository } from '@/data';
 import { errorMessage, t } from '@/i18n';
 import { useToast } from '@/state';
-import { Button, Icon, Segmented, SwitchRow, TextField } from '@/ui/components';
+import { Button, Icon, SwitchRow, TextField, TOUCH_TARGET } from '@/ui/components';
 import { confirm, useAndroidKeyboardHeight } from '@/ui/platform';
 import { useTheme } from '@/ui/theme';
 
@@ -21,6 +21,7 @@ import {
   FEEDBACK_KINDS,
   type FeedbackContext,
   type FeedbackDraft,
+  type FeedbackKind,
   hasMessage,
   leavesYourPhone,
   MESSAGE_MAX_LENGTH,
@@ -145,12 +146,7 @@ function FormFields({
         <Text style={[typography.section, { color: colors.text }]} aria-hidden>
           {t.feedback.kind}
         </Text>
-        <Segmented
-          accessibilityLabel={t.feedback.kind}
-          options={FEEDBACK_KINDS.map((kind) => ({ value: kind, label: t.feedback.kinds[kind], testID: `feedback-kind-${kind}` }))}
-          value={draft.kind}
-          onChange={(kind) => onEdit({ kind })}
-        />
+        <KindPicker value={draft.kind} onChange={(kind) => onEdit({ kind })} disabled={busy} />
       </View>
 
       <TextField
@@ -224,6 +220,53 @@ function FormFields({
         />
       </View>
     </>
+  );
+}
+
+/**
+ * The three kinds, as one choice. The options wrap to a second line on a
+ * narrow screen, so that each name stays whole.
+ */
+function KindPicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: FeedbackKind;
+  onChange: (kind: FeedbackKind) => void;
+  disabled: boolean;
+}) {
+  const { colors, radius, spacing, typography } = useTheme();
+  return (
+    <View style={[styles.kinds, { gap: spacing.sm }]} accessibilityRole="radiogroup" accessibilityLabel={t.feedback.kind}>
+      {FEEDBACK_KINDS.map((kind) => {
+        const selected = kind === value;
+        return (
+          <Pressable
+            key={kind}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected, disabled }}
+            onPress={() => onChange(kind)}
+            disabled={disabled}
+            testID={`feedback-kind-${kind}`}
+            style={({ pressed }) => [
+              styles.kind,
+              {
+                borderRadius: radius.full,
+                paddingHorizontal: spacing.lg,
+                backgroundColor: selected ? colors.accentSoft : colors.field,
+                borderColor: selected ? colors.accent : 'transparent',
+                opacity: pressed ? 0.6 : 1,
+              },
+            ]}
+          >
+            <Text style={[selected ? typography.bodyStrong : typography.body, { color: selected ? colors.accent : colors.text }]}>
+              {t.feedback.kinds[kind]}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -306,6 +349,15 @@ const styles = StyleSheet.create({
   },
   message: {
     minHeight: 140,
+  },
+  kinds: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  kind: {
+    minHeight: TOUCH_TARGET,
+    justifyContent: 'center',
+    borderWidth: 1.5,
   },
   item: {
     flexDirection: 'row',
