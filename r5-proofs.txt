@@ -1,0 +1,74 @@
+Proofs after the third review (the fix of clearPickedImages): commit da8a12d on feat/screenshot-markup.
+The point: clearPickedImages must delete the copies whatever the spelling of the addresses that the system lists.
+And: a delete that fails answers false, and is counted as a file left.
+Demo data only. Run in mobile/ with: npx jest <test file>.
+
+===== BEFORE (discardImage.ts and pickedCopy.ts of 7ff932b, unchanged in b31177e) =====
+--- discardImage.test.ts
+  ● clearPickedImages › deletes the copies when the system lists them under another spelling of the same folder
+    Expected: 0
+    Received: 2
+  ● clearPickedImages › leaves, and counts, an odd name and a subfolder under another spelling too
+    Expected: 2
+    Received: 4
+Tests:       2 failed, 10 passed, 12 total
+--- pickedCopy.test.ts
+  ● pickerCopyAddress › builds the address in the folder of the picker from the name of a listed file
+    TypeError: (0 , _pickedCopy.pickerCopyAddress) is not a function
+  ● pickerCopyAddress › does not depend on how the system spells the address of the listed file
+    TypeError: (0 , _pickedCopy.pickerCopyAddress) is not a function
+  ● pickerCopyAddress › gives no address for a name that is not simple, a folder, or an unknown cache
+    TypeError: (0 , _pickedCopy.pickerCopyAddress) is not a function
+Tests:       3 failed, 4 passed, 7 total
+
+===== AFTER (da8a12d) =====
+Tests:       19 passed, 19 total
+Test Suites: 6 passed, 6 total
+Tests:       71 passed, 71 total
+
+===== RULE BROKEN AGAIN =====
+--- 1. clearPickedImages back to the listed address (the code of 7ff932b)
+  ● clearPickedImages › deletes the copies when the system lists them under another spelling of the same folder
+    Expected: 0
+    Received: 2
+  ● clearPickedImages › leaves, and counts, an odd name and a subfolder under another spelling too
+    Expected: 2
+    Received: 4
+Tests:       2 failed, 10 passed, 12 total
+--- 2. pickerCopyAddress gives the listed address instead of the one that the app builds
+  ● pickerCopyAddress › does not depend on how the system spells the address of the listed file
+    Expected: "file:///var/mobile/Containers/Data/Application/ABC/Library/Caches/ImagePicker/0F6C1D2E-5B4A-4C3D-9E8F-112233445566.jpeg"
+    Received: null
+  ● clearPickedImages › deletes the copies when the system lists them under another spelling of the same folder
+    Expected: 0
+    Received: 2
+  ● clearPickedImages › leaves, and counts, an odd name and a subfolder under another spelling too
+    Expected: 2
+    Received: 4
+Tests:       3 failed, 16 passed, 19 total
+--- 3. pickerCopyAddress without the simple-name rule
+  ● pickerCopyAddress › gives no address for a name that is not simple, a folder, or an unknown cache
+    Received: "file:///var/mobile/Containers/Data/Application/ABC/Library/Caches/ImagePicker/%2e%2e%2fOther.jpeg"
+  ● clearPickedImages › leaves, and counts, what is not a simple copy of the picker
+    Expected: 2
+    Received: 1
+  ● clearPickedImages › leaves, and counts, an odd name and a subfolder under another spelling too
+    Expected: 2
+    Received: 1
+Tests:       3 failed, 16 passed, 19 total
+--- 4. discardPickedImage answers true when the delete throws
+  ● discardPickedImage › answers false when the delete fails
+    Expected: false
+    Received: true
+Tests:       1 failed, 11 passed, 12 total
+--- 5. clearPickedImages answers 0 without counting what is left
+  ● clearPickedImages › leaves, and counts, what is not a simple copy of the picker
+    Expected: 2
+    Received: 0
+  ● clearPickedImages › leaves, and counts, an odd name and a subfolder under another spelling too
+    Expected: 2
+    Received: 0
+  ● clearPickedImages › counts as left a copy whose delete fails, and deletes the others
+    Expected: 1
+    Received: 0
+Tests:       3 failed, 9 passed, 12 total
