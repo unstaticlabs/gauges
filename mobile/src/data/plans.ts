@@ -155,6 +155,42 @@ export function planLeaveLabel(
   return ops;
 }
 
+/**
+ * Removes one person from a gauge so that they cannot come back through a
+ * label: each label on the gauge that they are in goes off, and so does each
+ * label that the caller cannot read (not in `myLabels`), because it can
+ * hold them.
+ */
+export function planRemoveGaugeMember(gauge: Gauge, member: UserId, myLabels: Label[], s: Sentinels): WriteOp[] {
+  if (member === gauge.createdBy) {
+    throw new DataError('invalid-argument', 'The creator stays on the gauge.');
+  }
+  const mine = new Map(myLabels.map((l) => [l.id, l]));
+  const off = gauge.labelIds.filter((id) => mine.get(id)?.members.includes(member) ?? true);
+  const data: DocData = { members: s.arrayRemove(member), mutedBy: s.arrayRemove(member) };
+  if (off.length > 0) data.labelIds = removeFrom(s, off);
+  const ops: WriteOp[] = [{ type: 'update', path: gaugePath(gauge.id), data }];
+  for (const id of off) {
+    if (mine.has(id)) ops.push({ type: 'update', path: labelPath(id), data: { gaugeIds: s.arrayRemove(gauge.id) } });
+  }
+  return ops;
+}
+
+/**
+ * Removes another member from a label, and from each gauge in `gauges` that
+ * the caller knows them to have through this label only.
+ */
+export function planRemoveLabelMember(
+  label: Label,
+  gauges: Gauge[],
+  myLabels: Label[],
+  member: UserId,
+  s: Sentinels,
+): WriteOp[] {
+  const theirs = myLabels.filter((l) => l.members.includes(member));
+  return planLeaveLabel(label, gauges, theirs, member, s);
+}
+
 /** Step 1 of a join: become a member of the label, proven by the code. */
 export function planJoinLabel(labelId: LabelId, code: string, uid: UserId, s: Sentinels): WriteOp[] {
   return [

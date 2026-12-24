@@ -23,6 +23,7 @@ function offlinePlatform(labels: DocSnapshot[] = []) {
       return () => {};
     },
     listMembership: async () => [],
+    listIds: async () => [],
     commit: (ops) => {
       commits.push(ops);
       return new Promise(() => {});
@@ -45,6 +46,7 @@ function offlinePlatform(labels: DocSnapshot[] = []) {
       signInWithCredential: async () => user,
       unlink: async () => user,
       reauthenticate: async () => {},
+      lastLoginAt: async () => 0,
       deleteUser: async () => {},
     },
     store: { read: async () => null, write: async () => {} },

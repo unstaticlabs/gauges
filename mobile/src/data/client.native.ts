@@ -7,6 +7,7 @@ import {
   type AuthProvider,
   type User,
   getAuth,
+  getIdTokenResult,
   linkWithCredential,
   linkWithPopup,
   OAuthProvider,
@@ -29,6 +30,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   getFirestore,
   onSnapshot,
   query,
@@ -122,6 +124,7 @@ function createNativeRepository(): Repository {
       const snap = await getDocs(query(collection(db, path), where('members', 'array-contains', uid)));
       return snap.docs.map((d) => ({ id: d.id, data: d.data() as DocData }));
     },
+    listIds: async (path) => (await getDocsFromServer(collection(db, path))).docs.map((d) => d.id),
     commit: async (ops) => {
       const batch = writeBatch(db);
       for (const op of ops) {
@@ -211,6 +214,7 @@ function createNativeRepository(): Repository {
         if (authorizationCode) await revokeToken(auth, authorizationCode);
       }
     },
+    lastLoginAt: async () => Date.parse((await getIdTokenResult(requireUser())).authTime),
     deleteUser: async () => {
       await deleteUser(requireUser());
       await signOutOfProviders();

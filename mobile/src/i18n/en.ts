@@ -227,6 +227,10 @@ export const en = {
     resetConfirmTitle: 'Reset the link?',
     resetDone: 'New link ready',
     membersTitle: 'Members',
+    remove: 'Remove',
+    removeConfirmTitle: (name: string) => `Remove ${name}?`,
+    removeConfirmBody:
+      'They lose this label and the gauges that they have only through it. All invite links of this label stop working.',
     creating: 'Making the link…',
     createError: 'Could not make a link.',
   },
@@ -311,6 +315,12 @@ export const en = {
     archive: 'Archive',
     archivedToast: (name: string) => `${name}: archived. Restore it in Settings.`,
     deleteGauge: 'Delete gauge',
+    deleteHelpCreator: 'Only the creator of a shared gauge can delete it.',
+    people: 'People',
+    removePerson: 'Remove',
+    removePersonConfirmTitle: (name: string) => `Remove ${name} from this gauge?`,
+    removePersonConfirmBody:
+      'They lose access to this gauge. The labels that they are in come off it, and so do the labels of other members that you cannot see.',
     deleteConfirmTitle: (name: string) => `Delete ${name}?`,
     deleteConfirmBody: 'This removes the gauge and its history for all members. You cannot undo it.',
     unsavedTitle: 'Discard your changes?',

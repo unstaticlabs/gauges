@@ -43,16 +43,24 @@ export type ToTimestamp = (ms: number) => unknown;
 
 /**
  * Reads a time from a document. Both Firebase SDKs give a `Timestamp` with a
- * `toMillis()` method. A number is also accepted.
+ * `toMillis()` method. A number is also accepted. A value that is not a date
+ * gives `null`: the text of such a time would throw.
  */
 export function readTime(value: unknown): number | null {
   if (value == null) return null;
-  if (typeof value === 'number') return value;
+  if (typeof value === 'number') return validTime(value);
   if (typeof value === 'object' && 'toMillis' in value) {
     const toMillis = (value as { toMillis: unknown }).toMillis;
-    if (typeof toMillis === 'function') return toMillis.call(value) as number;
+    if (typeof toMillis === 'function') return validTime(toMillis.call(value) as number);
   }
   return null;
+}
+
+/** The range of a JavaScript `Date`. */
+const DATE_MAX_MS = 8.64e15;
+
+function validTime(ms: number): number | null {
+  return Math.abs(ms) <= DATE_MAX_MS ? ms : null;
 }
 
 function readStrings(value: unknown): string[] {

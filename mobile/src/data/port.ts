@@ -46,6 +46,8 @@ export interface FirestorePort {
   ): Unsubscribe;
   /** Gives the same documents as `watchMembership`, one time. */
   listMembership(collectionPath: string, uid: string): Promise<DocSnapshot[]>;
+  /** Gives the IDs of all documents of a collection, from the server. */
+  listIds(collectionPath: string): Promise<string[]>;
   /** Writes all the operations in one atomic batch. */
   commit(ops: WriteOp[]): Promise<void>;
   runTransaction<T>(fn: (tx: TransactionPort) => Promise<T>): Promise<T>;
@@ -95,6 +97,8 @@ export interface AuthPort {
   signInWithCredential(credential: SignInCredential): Promise<AuthUser>;
   unlink(provider: LoginProvider): Promise<AuthUser>;
   reauthenticate(provider: LoginProvider): Promise<void>;
+  /** The time of the last login of the current user, in epoch milliseconds. */
+  lastLoginAt(): Promise<number>;
   /**
    * Runs before an account delete, before the data goes. iOS revokes the
    * Apple tokens here. Leave it out when the platform has nothing to do.

@@ -2,7 +2,7 @@ import type { Execution, Gauge, GaugeId, Label, LabelId, UserId } from '../domai
 import { changeExecutionDate, FutureExecutionError } from '../domain/executions';
 import { pauseChanges, resumeChanges } from '../domain/pause';
 import { createAccountOps } from './account';
-import { buildInviteUrl, INVITE_CODE_BYTES, isValidInviteCode, toBase64Url } from './invite';
+import { buildInviteUrl, INVITE_CODE_BYTES, INVITE_LIFETIME_MS, isValidInviteCode, toBase64Url } from './invite';
 import {
   checkAggregate,
   checkEmoji,
@@ -33,7 +33,9 @@ import {
   planLeaveLabel,
   planMarkDone,
   planRemoveExecution,
+  planRemoveGaugeMember,
   planRemoveLabel,
+  planRemoveLabelMember,
 } from './plans';
 import type { DocData, DocSnapshot, Platform } from './port';
 import {
@@ -214,6 +216,14 @@ export function createFirestoreRepository(platform: Platform): Repository {
   async function myLabels(uid: UserId): Promise<Label[]> {
     const docs = await fs.listMembership(LABELS, uid);
     return docs.map((d) => labelFromDoc(d.id, d.data));
+  }
+
+  async function deleteInvites(labelId: LabelId): Promise<void> {
+    const codes = await fs.listIds(`${labelPath(labelId)}/invites`);
+    // One batch for some codes: the rules read the label for each batch.
+    for (let i = 0; i < codes.length; i += 100) {
+      await fs.commit(codes.slice(i, i + 100).map((code) => ({ type: 'delete', path: invitePath(labelId, code) })));
+    }
   }
 
   /** Joins each gauge in `gaugeIds` through `labelId`. Each gauge is a separate write. */
@@ -523,11 +533,34 @@ export function createFirestoreRepository(platform: Platform): Repository {
 
     // --- Sharing ----------------------------------------------------------
 
+    removeGaugeMember: (gaugeId, userId) =>
+      guard(async () => {
+        const user = requireUser();
+        const [gauge, labels] = await Promise.all([getGauge(gaugeId), myLabels(user.uid)]);
+        await fs.commit(planRemoveGaugeMember(gauge, userId, labels, fs));
+      }),
+
+    removeLabelMember: (labelId, userId) =>
+      guard(async () => {
+        const user = requireUser();
+        const label = await getLabel(labelId);
+        const [gauges, labels] = await Promise.all([readableGauges(label.gaugeIds), myLabels(user.uid)]);
+        // The invites go first: the removed person can hold one.
+        await deleteInvites(labelId);
+        await fs.commit(planRemoveLabelMember(label, gauges, labels, userId, fs));
+      }),
+
+    revokeAllInvites: (labelId) =>
+      guard(async () => {
+        requireUser();
+        await deleteInvites(labelId);
+      }),
+
     createInvite: (labelId, options) =>
       guard(async () => {
         const user = requireUser();
-        const expiresAt = options?.expiresAt ?? null;
-        if (expiresAt != null && expiresAt <= now()) {
+        const expiresAt = options?.expiresAt ?? now() + INVITE_LIFETIME_MS;
+        if (expiresAt <= now()) {
           throw new DataError('invalid-argument', 'The expiry time is in the past.');
         }
         const code = toBase64Url(platform.randomBytes(INVITE_CODE_BYTES));

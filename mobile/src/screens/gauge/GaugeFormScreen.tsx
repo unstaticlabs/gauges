@@ -16,12 +16,22 @@ import {
   suggestEmoji,
 } from '@/domain';
 import { dateLocale, errorMessage, formatLastDone, formatShortDate, relativeFormatter, t } from '@/i18n';
-import { useGauge, useGauges, useLabels, useNow, useReminders, useSession, useToast } from '@/state';
+import {
+  useGauge,
+  useGauges,
+  useLabels,
+  useNow,
+  useProfileNames,
+  useReminders,
+  useSession,
+  useToast,
+} from '@/state';
 import { Button, DateTimeField, Gauge as GaugeBar, Icon, SwitchRow, TextField } from '@/ui/components';
 import { confirm, useAndroidKeyboardHeight } from '@/ui/platform';
 import { useTheme } from '@/ui/theme';
 
 import { useGaugeActions } from '../home/useGaugeActions';
+import { useAvatarPeople } from '../labels/useAvatarPeople';
 import { Section } from '../Section';
 import { StatusView } from '../StatusView';
 import { CurvePicker } from './CurvePicker';
@@ -39,6 +49,7 @@ import {
 import { HistorySection } from './HistorySection';
 import { IntervalPicker } from './IntervalPicker';
 import { LabelPicker } from './LabelPicker';
+import { canDeleteGauge } from './permissions';
 import { useGaugeAutosave } from './useGaugeAutosave';
 
 const MAX_WIDTH = 640;
@@ -164,6 +175,8 @@ function GaugeForm({
     !gauge && (values.name.trim() !== (presetName?.trim() ?? '') || hasLabelChanges(presetChoices, labelChoices));
   const { leave } = useDiscardPrompt(dirty);
   const gaugeActions = useGaugeActions();
+  const profileNames = useProfileNames(gauge ? [gauge.createdBy] : []);
+  const canDelete = gauge !== null && canDeleteGauge(gauge, user?.uid, profileNames.get(gauge.createdBy));
 
   // A change in the data, for example by another member, shows in each
   // field that the user did not change. The field that the user types in
@@ -361,14 +374,22 @@ function GaugeForm({
               <PauseControl gauge={gauge} />
               {fields}
               <MuteSwitch gauge={gauge} uid={user.uid} />
+              {gauge.createdBy === user.uid && gauge.members.length > 1 ? (
+                <People gauge={gauge} uid={user.uid} />
+              ) : null}
               <View style={[styles.rule, { backgroundColor: colors.border }]} />
               <HistorySection gauge={gauge} myUid={user.uid} now={now} />
               <View style={[styles.start, { gap: spacing.xs }]}>
                 {/* An active gauge has "Pause" in place of "Archive". Archive is for a paused gauge. */}
-                {pausedSince(gauge) !== null ? (
+                {/* A member who cannot delete archives it, which a restore undoes. */}
+                {pausedSince(gauge) !== null || !canDelete ? (
                   <Button label={t.gauge.archive} icon="archive" variant="plain" onPress={archive} testID="gauge-archive" />
                 ) : null}
-                <Button label={t.gauge.deleteGauge} icon="trash" variant="danger" onPress={remove} testID="gauge-delete" />
+                {canDelete ? (
+                  <Button label={t.gauge.deleteGauge} icon="trash" variant="danger" onPress={remove} testID="gauge-delete" />
+                ) : (
+                  <Text style={[typography.caption, { color: colors.textMuted }]}>{t.gauge.deleteHelpCreator}</Text>
+                )}
               </View>
             </>
           ) : (
@@ -420,6 +441,49 @@ function GaugeSummary({ gauge, now }: { gauge: Gauge; now: number }) {
         ) : null}
       </View>
     </View>
+  );
+}
+
+/** The other people on the gauge, for its creator, each with "Remove". */
+function People({ gauge, uid }: { gauge: Gauge; uid: string }) {
+  const { colors, spacing, typography } = useTheme();
+  const showToast = useToast();
+  const others = gauge.members.filter((id) => id !== uid);
+  const { people } = useAvatarPeople(others);
+
+  const remove = async (id: string, name: string) => {
+    const ok = await confirm({
+      title: t.gauge.removePersonConfirmTitle(name),
+      message: t.gauge.removePersonConfirmBody,
+      confirmLabel: t.gauge.removePerson,
+      cancelLabel: t.common.cancel,
+      destructive: true,
+    });
+    if (!ok) return;
+    getRepository()
+      .removeGaugeMember(gauge.id, id)
+      .catch((error) => showToast({ message: errorMessage(error, t), tone: 'error' }));
+  };
+
+  return (
+    <Section title={t.gauge.people}>
+      {people.map((person) => {
+        const name = person.name ?? t.labels.someone;
+        return (
+          <View key={person.id} style={[styles.line, { gap: spacing.sm }]}>
+            <Text style={[typography.body, styles.flex, { color: colors.text }]} numberOfLines={1}>
+              {name}
+            </Text>
+            <Button
+              label={t.gauge.removePerson}
+              variant="plain"
+              onPress={() => remove(person.id, name)}
+              testID={`remove-person-${name}`}
+            />
+          </View>
+        );
+      })}
+    </Section>
   );
 }
 

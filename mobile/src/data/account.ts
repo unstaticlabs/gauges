@@ -49,6 +49,12 @@ import {
  * app stops before the sign-in, `resumeMerge` undoes step 1.
  */
 
+/**
+ * The age of a login that still permits an account delete. Firebase refuses
+ * a delete some minutes after the login, so the app stays below that.
+ */
+export const RECENT_LOGIN_MS = 4 * 60 * 1000;
+
 /** The key of the merge record on the device. */
 export const MERGE_KEY = 'gauges.accountMerge.v1';
 
@@ -291,7 +297,7 @@ export function createAccountOps(deps: AccountDeps): AccountOps {
         );
       }
     }
-    await fs.commit([{ type: 'delete', path: userPath(uid) }]).catch(() => undefined);
+    await fs.commit([{ type: 'delete', path: userPath(uid) }]);
   }
 
   // --- Login --------------------------------------------------------------
@@ -382,6 +388,12 @@ export function createAccountOps(deps: AccountDeps): AccountOps {
       try {
         const user = requireUser();
         await auth.beforeDelete?.();
+        // Check the login before any data goes: a refused delete of the
+        // account after it would leave an empty account behind. A user with
+        // no login cannot log in again, so there is nothing to ask for.
+        if (!user.isAnonymous && now() - (await auth.lastLoginAt()) > RECENT_LOGIN_MS) {
+          throw new DataError('requires-recent-login', 'Log in again before the account is deleted.');
+        }
         await removeMyData(user.uid);
         await auth.deleteUser();
       } catch (error) {

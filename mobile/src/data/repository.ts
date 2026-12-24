@@ -111,8 +111,8 @@ export interface InvitePayload {
 }
 
 export interface InviteOptions {
-  /** Epoch milliseconds. Leave it out for an invite with no expiry time. */
-  expiresAt?: number | null;
+  /** Epoch milliseconds, at most 8 days ahead. Leave it out for 7 days. */
+  expiresAt?: number;
 }
 
 /** The result of `joinByInvite` and `repairMemberships`. */
@@ -287,6 +287,19 @@ export interface Repository {
   removeLabelFromGauge(gaugeId: GaugeId, labelId: LabelId): Promise<void>;
 
   // --- Sharing ------------------------------------------------------------
+
+  /**
+   * Removes another person from a gauge, and takes off each label that can
+   * give them access again. Only the creator of the gauge uses it.
+   */
+  removeGaugeMember(gaugeId: GaugeId, userId: UserId): Promise<void>;
+  /**
+   * Removes another member from a label and its gauges, and deletes all
+   * invites of the label. Only the creator of the label can do it.
+   */
+  removeLabelMember(labelId: LabelId, userId: UserId): Promise<void>;
+  /** Deletes all invites of a label. Only the creator of the label can do it. */
+  revokeAllInvites(labelId: LabelId): Promise<void>;
 
   createInvite(labelId: LabelId, options?: InviteOptions): Promise<InvitePayload>;
   revokeInvite(labelId: LabelId, code: string): Promise<void>;

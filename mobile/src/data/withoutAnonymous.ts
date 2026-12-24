@@ -62,6 +62,10 @@ export function withoutAnonymous(port: AuthPort): AuthPort {
       requireLogin();
       return port.reauthenticate(provider);
     },
+    lastLoginAt: async () => {
+      requireLogin();
+      return port.lastLoginAt();
+    },
     deleteUser: async () => {
       requireLogin();
       return port.deleteUser();

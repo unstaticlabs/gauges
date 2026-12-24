@@ -19,6 +19,9 @@ import { WEBSITE_URL } from './config';
 export const INVITE_SCHEME_BASE = 'gauges://';
 export const INVITE_WEB_BASE = `${WEBSITE_URL}/`;
 export const INVITE_PATH = 'invite';
+/** The time that an invite works when the caller gives none. */
+export const INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+
 export const INVITE_CODE_BYTES = 32;
 
 /** The same pattern as `validCode` in `backend/firestore.rules`. */

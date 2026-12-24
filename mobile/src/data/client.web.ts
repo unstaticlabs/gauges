@@ -30,6 +30,7 @@ import {
   type Firestore,
   getDoc,
   getDocs,
+  getDocsFromServer,
   getFirestore,
   onSnapshot,
   query,
@@ -96,6 +97,7 @@ export function webFirestorePort(db: Firestore): FirestorePort {
       const snap = await getDocs(query(collection(db, path), where('members', 'array-contains', uid)));
       return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
     },
+    listIds: async (path) => (await getDocsFromServer(collection(db, path))).docs.map((d) => d.id),
     commit: async (ops) => {
       const batch = writeBatch(db);
       for (const op of ops) {
@@ -187,6 +189,7 @@ export function webAuthPort(auth: Auth, options: WebAuthOptions): AuthPort {
       if (credentialFor) await reauthenticateWithCredential(user, credentialFor(provider));
       else await reauthenticateWithPopup(user, providerObject(provider));
     },
+    lastLoginAt: async () => Date.parse((await requireUser().getIdTokenResult()).authTime),
     deleteUser: () => deleteUser(requireUser()),
   };
   return options.allowAnonymous ? port : withoutAnonymous(port);

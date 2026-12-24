@@ -34,6 +34,7 @@ function fakePort(restored: AuthUser | null) {
       user = null;
       emit();
     },
+    lastLoginAt: async () => 0,
     link: async () => {
       calls.push('link');
       return google;
@@ -128,6 +129,7 @@ describe('a repository on the guarded port', () => {
       },
       watchMembership: () => () => {},
       listMembership: async () => [],
+      listIds: async () => [],
       commit: async (ops) => {
         commits.push(ops);
       },
