@@ -5,7 +5,9 @@ import type { FeedbackRequest } from './request';
  *   our reference.
  * - `rateLimited`: too many messages (429).
  * - `failed`: any other answer, an answer that is not readable, a redirect
- *   (the app never follows it), no sign-in proof, or no answer in time.
+ *   (the app never follows it), no sign-in proof, or no answer in time. In a
+ *   browser, a redirect is `failed` only when it comes with the CORS headers
+ *   of the website; otherwise the browser gives a network error (`offline`).
  * - `offline`: the request got no answer from the network, or the app could
  *   not read the sign-in proof for lack of network.
  */
@@ -80,6 +82,13 @@ export async function sendFeedback({
         // an "opaqueredirect" answer in a browser), so that the app tells it
         // from a missing network. "error" would throw the same error as no
         // network in a browser.
+        // In a browser, the request goes to another origin, so a preflight
+        // (OPTIONS, with no proof) comes first. When the redirect answers the
+        // preflight, or comes without the CORS headers that allow the
+        // website, the browser gives only a network error: the app then shows
+        // "Could not reach Gauges", not "Could not send". In no case does the
+        // browser follow the redirect, so the proof never leaves for its
+        // target.
         redirect: 'manual',
         credentials: 'omit',
         signal: controller.signal,
