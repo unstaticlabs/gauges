@@ -111,6 +111,13 @@
           "barcodeScannerEnabled": true
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false,
+          "microphonePermission": false
+        }
+      ],
       "@react-native-google-signin/google-signin",
       "expo-apple-authentication",
       [

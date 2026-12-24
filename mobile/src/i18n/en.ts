@@ -426,6 +426,27 @@ export const en = {
     keepWriting: 'Keep writing',
   },
 
+  /** The screenshot of a feedback message, and its mark-up screen. */
+  screenshot: {
+    add: 'Add a screenshot',
+    addHelp: "Take a screenshot with your phone's buttons first, then add it here.",
+    added: 'Screenshot added',
+    editMarks: 'Edit the marks',
+    preview: 'Your screenshot, as it will be sent',
+    openError: 'Could not open this image. Try another screenshot.',
+    markUp: 'Mark up',
+    markUpHelp: 'Circle the problem. Hide anything private.',
+    tool: 'Marking tool',
+    draw: 'Draw',
+    hide: 'Hide',
+    canvas: 'Screenshot to mark up',
+    canvasHint: 'Draw and hide with a finger or a mouse. With no marks, the screenshot is sent as it is.',
+    done: 'Done',
+    remove: 'Remove',
+    removeTitle: 'Remove the screenshot?',
+    removeMessage: 'Your marks are removed too. You can add another screenshot.',
+  },
+
   /** The links to the static pages of the website, in Settings and on the start screen. */
   links: {
     privacy: 'Privacy policy',

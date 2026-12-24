@@ -154,6 +154,22 @@ camera permission text is in the `expo-camera` plugin entry of `app.json`.
 The app does not ask for the microphone. The simulator has no camera, so
 test the scan on a device, or paste the link.
 
+## The screenshot picker
+
+The screenshot of a feedback message uses `expo-image-picker`: the photo
+picker of the system on iOS and Android, and the file dialog of the browser
+on the web. The app gets the picked image only. It never asks for access to
+the photo library: the plugin entry in `app.json` sets
+`photosPermission: false` (no photo library text on iOS) and
+`microphonePermission: false`. The camera text stays the one of the QR
+scanner. On Android, the picker adds no permission that `blockedPermissions`
+does not already remove. The picker copies the picked image into the cache
+of the app; the app deletes that copy with `expo-file-system` when the
+screenshot leaves the form, and empties that folder of the cache when the
+development preview opens. The merge of the marks uses
+`react-native-view-shot` on the phone and a canvas on the web. No screen
+shows the screenshot yet; see `src/screens/feedback/README.md`.
+
 ## Reminders
 
 The phone shows one notification a day at a time that the user picks (18:00
