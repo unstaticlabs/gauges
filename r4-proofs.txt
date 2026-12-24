@@ -1,0 +1,78 @@
+Proofs after the third review: commit b31177e on feat/screenshot-markup (one commit on top of 7ff932b).
+Only tests and the folder README change; the app code is the code of 7ff932b.
+For each new test: it passes on the current code, and it fails when its rule is broken.
+Each broken rule is a temporary change of one line, undone after its run. Demo data only.
+Run in mobile/ with: npx jest <test file> -t <name>.
+
+Head: b31177e (tests and README on top of 7ff932b; the app code is the code of 7ff932b)
+App code unchanged against 7ff932b: yes
+
+=== Current code: all tests of the folder
+Tests:       64 passed, 64 total
+
+=== Broken rule: the time limit is removed from take() (phoneMerge.ts line 63)
+--- change in src/screens/feedback/phoneMerge.ts:
+-    return withTimeout(snapshot, timeoutMs).finally(() => {
++    return snapshot.finally(() => {
+--- tests:
+  ● createPhoneMerge › when the snapshot never comes › fails with MergeTimeoutError after the time limit when the image never loads, removes the view, and accepts a new merge
+  ● createPhoneMerge › when the snapshot never comes › fails with MergeTimeoutError after the time limit when the snapshot never answers, removes the view, and accepts a new merge
+Tests:       2 failed, 9 skipped, 11 total
+
+=== Broken rule: the size check is removed from loaded() (phoneMerge.ts line 84)
+--- change in src/screens/feedback/phoneMerge.ts:
+-        assertSnapshotSize(mine.job.size, actual);
+--- tests:
+  ● createPhoneMerge › when the snapshot is not exactly the size asked for › fails with SnapshotSizeError when it is one pixel too wide, removes the view, and accepts a new merge
+  ● createPhoneMerge › when the snapshot is not exactly the size asked for › fails with SnapshotSizeError when it is one pixel too high, removes the view, and accepts a new merge
+  ● createPhoneMerge › when the snapshot is not exactly the size asked for › fails with SnapshotSizeError when it is one pixel too narrow, removes the view, and accepts a new merge
+Tests:       3 failed, 8 skipped, 11 total
+
+=== Broken rule: failed() does not check the key
+--- change in src/screens/feedback/phoneMerge.ts:
+-      if (current?.job.key === key) current.reject(error);
++      current?.reject(error);
+--- tests:
+  ● createPhoneMerge › the key of the view › fails the running merge at once when its own image cannot load, and only then
+Tests:       1 failed, 9 skipped, 1 passed, 11 total
+
+=== Broken rule: failed() does not fail the merge (it waits for the time limit)
+--- change in src/screens/feedback/phoneMerge.ts:
+-      if (current?.job.key === key) current.reject(error);
++      void key; void error;
+--- tests:
+  ● createPhoneMerge › the key of the view › fails the running merge at once when its own image cannot load, and only then
+Tests:       1 failed, 9 skipped, 1 passed, 11 total
+
+=== Broken rule: loaded() does not check the key
+--- change in src/screens/feedback/phoneMerge.ts:
+-      if (!mine || mine.job.key !== key) return;
++      if (!mine) return;
+--- tests:
+  ● createPhoneMerge › the key of the view › takes no snapshot when the image of another view loads
+Tests:       1 failed, 9 skipped, 1 passed, 11 total
+
+=== Broken rule: a copy still there after delete() answers true (discardImage.ts line 35)
+--- change in src/screens/feedback/discardImage.ts:
+-    return !file.exists;
++    return true;
+--- tests:
+  ● discardPickedImage › answers false when the copy is still there after the delete
+Tests:       1 failed, 7 skipped, 8 total
+
+=== Broken rule: a name with an underscore or a space is accepted (pickedCopy.ts)
+--- change in src/screens/feedback/pickedCopy.ts:
+-const SIMPLE_NAME = /^[A-Za-z0-9-]+\.[A-Za-z0-9]+$/;
++const SIMPLE_NAME = /^[A-Za-z0-9_ -]+\.[A-Za-z0-9]+$/;
+--- tests:
+  ● isPickerCopy › never takes another file for the copy
+Tests:       1 failed, 3 passed, 4 total
+
+App code unchanged after the runs: yes
+
+=== Repository checks on b31177e: (cd mobile && npm run lint && npm run typecheck && npm test)
+Test Suites: 38 passed, 38 total
+Tests:       352 passed, 352 total
+ℹ tests 32
+ℹ pass 32
+ℹ fail 0
