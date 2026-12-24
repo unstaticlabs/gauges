@@ -188,14 +188,15 @@ describe('the request (R1, R9)', () => {
     expect(received.body).toBe(req.body);
   });
 
-  it('treats a redirect as a failure, and does not follow it', async () => {
+  it.each([301, 302, 303, 307, 308])('treats a redirect (%i) as "Could not send", and does not follow it', async (code) => {
     const target = await startFeedbackServer();
     const redirect = await fixedServer((_req, res) => {
-      res.writeHead(307, { Location: target.url });
+      res.writeHead(code, { Location: target.url });
       res.end();
     });
     try {
-      expect(await send(request(), redirect.url)).not.toBe('sent');
+      // A redirect is no network problem: "failed", never "offline".
+      expect(await send(request(), redirect.url)).toBe('failed');
       expect(target.received).toHaveLength(0);
     } finally {
       await redirect.close();

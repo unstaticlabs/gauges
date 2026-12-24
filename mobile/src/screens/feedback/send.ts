@@ -4,8 +4,8 @@ import type { FeedbackRequest } from './request';
  * - `sent`: the endpoint answered "created" (201) or "duplicate" (200) with
  *   our reference.
  * - `rateLimited`: too many messages (429).
- * - `failed`: any other answer, an answer that is not readable, a redirect,
- *   or no answer in time.
+ * - `failed`: any other answer, an answer that is not readable, a redirect
+ *   (the app never follows it), or no answer in time.
  * - `offline`: the request got no answer from the network.
  */
 export type SendOutcome = 'sent' | 'rateLimited' | 'failed' | 'offline';
@@ -41,12 +41,18 @@ export async function sendFeedback({ url, proof, request, fetch, timeoutMs = TEX
       method: 'POST',
       headers: { Authorization: `Bearer ${proof}`, 'Content-Type': 'application/json' },
       body: request.body,
-      // The proof must reach the configured address only.
-      redirect: 'error',
+      // The proof must reach the configured address only: a redirect is not
+      // followed. "manual" gives the redirect as the answer (a 3xx code, or
+      // an "opaqueredirect" answer in a browser), so that the app tells it
+      // from a missing network. "error" would throw the same error as no
+      // network in a browser.
+      redirect: 'manual',
       credentials: 'omit',
       signal: controller.signal,
     });
-    if (response.redirected) return 'failed';
+    if (response.redirected || response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+      return 'failed';
+    }
     if (response.status === 429) return 'rateLimited';
     const expected = response.status === 201 ? 'created' : response.status === 200 ? 'duplicate' : null;
     if (!expected) return 'failed';
