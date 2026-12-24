@@ -114,6 +114,18 @@ function valuesOf(request: FeedbackRequest): FieldValues {
 }
 
 /**
+ * `true` when the draft gives the same request: the same bytes with the
+ * reference of `request`. An email with spaces around it counts as the
+ * same, because the request leaves the spaces out.
+ */
+export function hasSameContent(draft: FeedbackDraft, request: FeedbackRequest): boolean {
+  const values = valuesOf(request);
+  if (values.app_version === undefined || values.platform === undefined) return false;
+  const context = { appVersion: values.app_version, platform: values.platform };
+  return buildFeedbackRequest(draft, context, request.reference).body === request.body;
+}
+
+/**
  * The list "What leaves your phone", from the request itself: the message
  * and its type, the app, the email if given, the reference, the support
  * code, and the sign-in proof.

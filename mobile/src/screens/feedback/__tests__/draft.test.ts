@@ -51,6 +51,44 @@ describe('the reference (AC2)', () => {
     expect(editDraft(form, patch, next).reference).not.toBe(form.reference);
   });
 
+  it('comes back, with the same bytes, when an edit after a failed send is undone', () => {
+    const next = references();
+    const sending = startSending(filledForm(next), CONTEXT);
+    const failed = finishSending(sending, 'offline', next);
+    const edited = editDraft(failed, { message: `${failed.draft.message}!` }, next);
+    expect(edited.reference).not.toBe(sending.prepared!.reference);
+    const undone = editDraft(edited, { message: failed.draft.message }, next);
+    expect(undone.reference).toBe(sending.prepared!.reference);
+    expect(undone.prepared).toBe(sending.prepared);
+    expect(startSending(undone, CONTEXT).prepared).toBe(sending.prepared);
+  });
+
+  it('comes back for each content that was sent without "Sent", also after another one', () => {
+    const next = references();
+    const a = finishSending(startSending(filledForm(next), CONTEXT), 'failed', next);
+    const b = finishSending(startSending(editDraft(a, { kind: 'idea' }, next), CONTEXT), 'failed', next);
+    expect(b.prepared!.reference).not.toBe(a.prepared!.reference);
+    const backToA = editDraft(b, { kind: 'problem' }, next);
+    expect(backToA.prepared).toBe(a.prepared);
+    expect(editDraft(backToA, { kind: 'idea' }, next).prepared).toBe(b.prepared);
+  });
+
+  it('comes back when the content is the same but the email has spaces around it', () => {
+    const next = references();
+    const form = editDraft(filledForm(next), { email: 'sam@example.com' }, next);
+    const failed = finishSending(startSending(form, CONTEXT), 'failed', next);
+    expect(editDraft(failed, { email: ' sam@example.com ' }, next).prepared).toBe(failed.prepared);
+  });
+
+  it('does not come back for a content that reached "Sent"', () => {
+    const next = references();
+    const form = filledForm(next);
+    const sent = finishSending(startSending(form, CONTEXT), 'sent', next);
+    const again = editDraft(sent, { message: form.draft.message }, next);
+    expect(again.prepared).toBeNull();
+    expect(again.reference).not.toBe(sent.sentReference);
+  });
+
   it('stays when an edit changes nothing', () => {
     const next = references();
     const form = filledForm(next);

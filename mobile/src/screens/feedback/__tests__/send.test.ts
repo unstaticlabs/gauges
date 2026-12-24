@@ -82,6 +82,27 @@ describe('a lost answer, then "Try again" (AC3)', () => {
     // The service kept one message.
     expect(server.messages.size).toBe(1);
   });
+
+  it.each([
+    ['a character typed, then erased', { message: 'The reminder came at the wrong time!' }, { message: 'The reminder came at the wrong time.' }],
+    ['"Remove", then "Add the support code back"', { includeSupportCode: false }, { includeSupportCode: true }],
+  ])('after an edit that is undone (%s), the service still keeps one message', async (_name, edit, undo) => {
+    server.setMode('drop-first');
+    const form = editDraft(openForm(uuid), { message: 'The reminder came at the wrong time.' }, uuid);
+
+    const first = await attempt(form);
+    expect(first.status).toBe('offline');
+    const back = editDraft(editDraft(first, edit, uuid), undo, uuid);
+    expect(back.draft).toEqual(form.draft);
+
+    const second = await attempt(back);
+    expect(second.status).toBe('sent');
+    expect(second.sentReference).toBe(form.reference);
+    expect(server.received).toHaveLength(2);
+    expect(server.received[1].body).toBe(server.received[0].body);
+    expect(server.received.map((r) => r.status)).toEqual([null, 200]);
+    expect(server.messages.size).toBe(1);
+  });
 });
 
 describe('each answer leads to its outcome (AC4)', () => {
