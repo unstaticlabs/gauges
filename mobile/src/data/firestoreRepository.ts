@@ -575,6 +575,12 @@ export function createFirestoreRepository(platform: Platform): Repository {
         await fs.commit([{ type: 'delete', path: invitePath(labelId, code) }]);
       }),
 
+    inviteExists: (labelId, code) =>
+      fs.get(invitePath(labelId, code)).then(
+        (data) => data !== null,
+        () => true,
+      ),
+
     joinByInvite: ({ labelId, code }) =>
       guard(async () => {
         const user = requireUser();

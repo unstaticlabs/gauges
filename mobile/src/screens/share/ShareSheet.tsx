@@ -68,7 +68,9 @@ export function ShareSheet({ label, visible, onClose }: ShareSheetProps) {
   const resolveInvite = useCallback(async (): Promise<InvitePayload> => {
     if (!uid) throw new Error('No user');
     const stored = await getStoredInvite(uid, label.id);
-    return isUsable(stored, Date.now()) ? stored : createInvite();
+    // Another device or member can have ended the stored link.
+    const live = isUsable(stored, Date.now()) && (await getRepository().inviteExists(label.id, stored.code));
+    return live ? stored! : createInvite();
   }, [createInvite, label.id, uid]);
 
   const load = useCallback(() => {
@@ -224,9 +226,10 @@ function MembersList({ label, onRemoved }: { label: Label; onRemoved: () => void
     if (!ok) return;
     getRepository()
       .removeLabelMember(label.id, id)
-      .then(() => {
-        // The stored link is gone on the server. The next open makes a new one.
-        if (user) void setStoredInvite(user.uid, label.id, null, Date.now());
+      .then(async () => {
+        // The stored link is gone on the server. Forget it before the reload,
+        // so that the sheet makes a new one.
+        if (user) await setStoredInvite(user.uid, label.id, null, Date.now());
         onRemoved();
       })
       .catch((error) => showToast({ message: errorMessage(error, t), tone: 'error' }));

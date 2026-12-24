@@ -480,6 +480,15 @@ describe('repository on the emulator', () => {
     expect((await gaugeAs(alice.repo, gaugeId)).members).toEqual([alice.uid]);
   });
 
+  it('tells that a deleted invite is gone', async () => {
+    const alice = await newUser();
+    const labelId = await saved(alice.repo.createLabel('Home'));
+    const invite = await alice.repo.createInvite(labelId);
+    expect(await alice.repo.inviteExists(labelId, invite.code)).toBe(true);
+    await alice.repo.revokeAllInvites(labelId);
+    expect(await alice.repo.inviteExists(labelId, invite.code)).toBe(false);
+  });
+
   it('sets a name and gets profiles by ID', async () => {
     const alice = await newUser();
     const bob = await newUser();

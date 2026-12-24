@@ -303,6 +303,11 @@ export interface Repository {
 
   createInvite(labelId: LabelId, options?: InviteOptions): Promise<InvitePayload>;
   revokeInvite(labelId: LabelId, code: string): Promise<void>;
+  /**
+   * `false` when the invite is deleted. `true` when it exists, or when the
+   * app cannot tell (offline, or older rules).
+   */
+  inviteExists(labelId: LabelId, code: string): Promise<boolean>;
   /** Joins the label, then each gauge that the label lists. */
   joinByInvite(invite: { labelId: LabelId; code: string }): Promise<JoinResult>;
   /**

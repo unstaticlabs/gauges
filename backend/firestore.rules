@@ -6,8 +6,9 @@ rules_version = '2';
 //   users/{uid}                       a profile. The owner writes it.
 //   gauges/{gaugeId}                  a chore. `members` is the access list.
 //   labels/{labelId}                  a label. `members` is the access list.
-//   labels/{labelId}/invites/{code}   an invite. Only the creator of the
-//                                     label lists them, to delete them.
+//   labels/{labelId}/invites/{code}   an invite. A member reads it by its
+//                                     code. Only the creator of the label
+//                                     lists them, to delete them.
 //   handovers/{code}                  a hand-over for an account merge.
 //                                     Nobody reads it. See below.
 //
@@ -401,7 +402,9 @@ service cloud.firestore {
         && (resource.data.members.size() == 1 || resource.data.createdBy == me());
 
       match /invites/{code} {
-        allow get: if false;
+        // A member who has the code reads the invite, to see that it still
+        // exists before the app shows it again.
+        allow get: if signedIn() && me() in get(labelPath(labelId)).data.members;
         // The creator of the label lists the invites, to delete them all.
         allow list: if signedIn()
           && me() == get(labelPath(labelId)).data.createdBy

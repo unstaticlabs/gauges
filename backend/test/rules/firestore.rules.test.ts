@@ -760,8 +760,8 @@ describe('invites (point 6)', () => {
     }
   });
 
-  it('denies a read of one invite, also to a member', async () => {
-    await assertFails(db('alice').doc(`labels/L1/invites/${CODE}`).get());
+  it('lets a member read one invite by its code, and denies a stranger', async () => {
+    await assertSucceeds(db('alice').doc(`labels/L1/invites/${CODE}`).get());
     await assertFails(db('bob').doc(`labels/L1/invites/${CODE}`).get());
   });
 
