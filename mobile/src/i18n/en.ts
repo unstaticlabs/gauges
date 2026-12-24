@@ -440,6 +440,8 @@ export const en = {
     prepareFailed: 'Could not prepare your screenshot. Your message and your marks stay here. Try again, or remove the screenshot to send without it.',
     /** Send stays off while the same screenshot, with the same marks, is in the form. */
     tooLarge: 'This screenshot is too large to send, even made smaller. Remove it, then send your message or add another screenshot.',
+    /** Under `tooLarge` only, above Send: "Remove" in the field can be more than a screen higher. It asks first, as "Remove" does. */
+    removeScreenshot: 'Remove the screenshot',
     unsavedTitle: 'Discard your message?',
     /** Leaving the form with a screenshot and no text. */
     unsavedScreenshotTitle: 'Discard your screenshot?',

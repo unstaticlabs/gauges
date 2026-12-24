@@ -28,6 +28,7 @@ screen, and its bundle does not contain the preview.
 | `pick.ts` | What one tap on "Add a screenshot" does, without React: Send waits for the end of the pick, and an image that comes when the form cannot take it changes nothing and loses its copy. |
 | `submit.ts` | What one tap on Send does, without React: the merge if the content has no request yet, the request built one time, the send, and the answer. One send at a time. |
 | `cleanup.ts` | What the form deletes of a screenshot, and when. |
+| `removeScreenshot.ts` | The one path of each "Remove", without React: the question, the delete of the copy, and the screenshot out of the form. |
 | `ActivityBar.tsx` | The bar that shows that a send with a screenshot runs, with no percentage. |
 | `index.ts` | What the rest of the app may use: `MarkupScreen`, `useImageMerger`, `ScreenshotField`, `discardScreenshot`, and `clearPickedImages`. |
 
@@ -104,7 +105,11 @@ screen, and its bundle does not contain the preview.
   marks stay, and Send tries again. The image stays too large
   (`ImageTooLargeError`): nothing leaves, and Send stays off until the
   screenshot changes (removed, replaced, or new marks). Typing in the
-  message or the email does not bring it back.
+  message or the email does not bring it back. In that state only, a
+  "Remove the screenshot" button shows under the error, above Send: on a
+  small screen, "Remove" in the field can be more than a screen higher. It
+  asks and removes as "Remove" does (`removeScreenshot.ts`), then the
+  focus goes to Send.
 
 ## The copy of the picked image
 
@@ -114,7 +119,8 @@ of the app, under a name such as `0F6C1D2E-....jpeg`. The app uses the
 picker for nothing else. It deletes that copy with `discardPickedImage`:
 
 - when the user removes the screenshot ("Remove" in the field or on the
-  mark-up screen), or when a new image takes its place;
+  mark-up screen, or "Remove the screenshot" under "too large"; one path,
+  `removeScreenshot.ts`);
 - when the picked file cannot be opened;
 - when the picked image comes when the form cannot take it: a send runs,
   the message is sent, or the form closed (`pick.ts`);

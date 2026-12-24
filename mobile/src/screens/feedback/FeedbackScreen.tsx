@@ -18,7 +18,7 @@ import { ActivityBar } from './ActivityBar';
 import { formAnnouncement, statusText, supportCodeAnnouncement } from './announce';
 import { screenshotCleanup } from './cleanup';
 import { discardPickedImage } from './discardImage';
-import { canSend, editDraft, editScreenshot, type FormState, type FormStatus, isBusy, openForm } from './draft';
+import { canSend, editDraft, editScreenshot, type FormState, type FormStatus, isBusy, openForm, showsRemoveUnderStatus } from './draft';
 import type { ScreenshotDraft } from './markup';
 import { useImageMerger } from './mergeImage';
 import { createPicker } from './pick';
@@ -37,7 +37,8 @@ import {
   MESSAGE_MAX_LENGTH,
   MESSAGE_WARN_AT,
 } from './request';
-import { ScreenshotField } from './ScreenshotField';
+import { askToRemoveScreenshot } from './removeScreenshot';
+import { ScreenshotField, screenshotRemoval } from './ScreenshotField';
 import { sendFeedback } from './send';
 import { createSubmitter } from './submit';
 import { useAnnouncer } from './useAnnouncer';
@@ -278,6 +279,9 @@ function FormFields({
     onEdit({ includeSupportCode: included });
     announce(supportCodeAnnouncement(included));
   };
+  // "Remove the screenshot" under "too large": the path of "Remove" in the field. Then the focus goes to Send.
+  const [sendRef, focusSend] = useFocusOnDemand();
+  const removeHere = () => void askToRemoveScreenshot(screenshot, screenshotRemoval(onScreenshot)).then((removed) => removed && focusSend());
 
   return (
     <>
@@ -375,7 +379,18 @@ function FormFields({
             {hint}
           </Text>
         ) : null}
+        {showsRemoveUnderStatus(form) ? (
+          <Button
+            label={t.feedback.removeScreenshot}
+            icon="trash"
+            variant="danger"
+            onPress={removeHere}
+            style={[styles.start, { marginLeft: -spacing.sm }]}
+            testID="feedback-remove-screenshot"
+          />
+        ) : null}
         <Button
+          ref={sendRef}
           label={busy ? t.feedback.sending : retry ? t.common.retry : t.feedback.send}
           onPress={onSend}
           disabled={!canSend(form)}
@@ -543,15 +558,33 @@ function useFocusOnMount() {
   const ref = useRef<HostInstance>(null);
   useEffect(() => {
     // After the first layout, so that the element can take the focus.
-    const timer = setTimeout(() => {
-      const element = ref.current;
-      if (!element) return;
-      if (ON_WEB) (element as unknown as { focus?: () => void }).focus?.();
-      else AccessibilityInfo.sendAccessibilityEvent(element, 'focus');
-    }, 100);
+    const timer = setTimeout(() => moveFocus(ref.current), 100);
     return () => clearTimeout(timer);
   }, []);
   return ref;
+}
+
+/**
+ * Moves the focus to an element that stays on screen, each time `focus`
+ * is called: after the render that the call follows, for example when a
+ * button that had the focus is gone and the element changed.
+ */
+function useFocusOnDemand() {
+  const ref = useRef<HostInstance>(null);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (asked === 0) return;
+    const timer = setTimeout(() => moveFocus(ref.current), 100);
+    return () => clearTimeout(timer);
+  }, [asked]);
+  return [ref, () => setAsked((count) => count + 1)] as const;
+}
+
+/** The focus of the screen reader, and of the keyboard on the web. */
+function moveFocus(element: HostInstance | null) {
+  if (!element) return;
+  if (ON_WEB) (element as unknown as { focus?: () => void }).focus?.();
+  else AccessibilityInfo.sendAccessibilityEvent(element, 'focus');
 }
 
 /** Asks before the user leaves a form with a text or a screenshot that was not sent: the form keeps nothing. */

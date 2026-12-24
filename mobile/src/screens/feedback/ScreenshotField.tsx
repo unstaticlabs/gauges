@@ -9,6 +9,7 @@ import { discardPickedImage } from './discardImage';
 import { MarkLayer } from './MarkLayer';
 import { confirmRemove, MarkupScreen } from './MarkupScreen';
 import { fitContain, toScreenMarks, type ScreenshotDraft } from './markup';
+import { askToRemoveScreenshot, removeScreenshot, type ScreenshotRemoval } from './removeScreenshot';
 
 export interface ScreenshotFieldProps {
   value: ScreenshotDraft | null;
@@ -34,8 +35,8 @@ const PREVIEW_HEIGHT = 160;
 
 /**
  * Deletes what the device keeps of a screenshot: the copy of the picked
- * image (see `discardImage.ts`). The field calls it on "Remove", and when
- * another image takes the place of this one; the development preview calls
+ * image (see `discardImage.ts`). Each "Remove" calls it, through
+ * `screenshotRemoval`; the development preview calls
  * it when the page closes. The feedback form deletes the copy itself:
  * `screenshotCleanup.left` when it closes and after the message is sent,
  * and `discardPickedImage` for an image that comes when it cannot take it
@@ -43,6 +44,15 @@ const PREVIEW_HEIGHT = 160;
  */
 export function discardScreenshot(draft: ScreenshotDraft | null | undefined): Promise<boolean> {
   return discardPickedImage(draft?.image);
+}
+
+/**
+ * The removal of the screenshot, with its question and the delete of its
+ * copy: "Remove" in the field and in the mark-up screen, and "Remove the
+ * screenshot" under "too large" in the form, all take this one path.
+ */
+export function screenshotRemoval(change: (next: null) => void, onDiscard?: (deleted: boolean) => void): ScreenshotRemoval {
+  return { confirm: confirmRemove, discard: discardScreenshot, change, onDiscard };
 }
 
 /**
@@ -58,10 +68,7 @@ export function ScreenshotField({ value, onChange, onAdd, adding = false, onDisc
   const [previewWidth, setPreviewWidth] = useState(0);
 
   // The image leaves the form: its copy leaves the device.
-  const replace = (next: ScreenshotDraft | null) => {
-    if (value && value.image.uri !== next?.image.uri) void discardScreenshot(value).then((deleted) => onDiscard?.(deleted));
-    onChange(next);
-  };
+  const removal = screenshotRemoval(onChange, onDiscard);
 
   const add = async () => {
     setError(false);
@@ -72,9 +79,10 @@ export function ScreenshotField({ value, onChange, onAdd, adding = false, onDisc
     }
   };
 
+  // The mark-up screen asked already.
   const remove = () => {
     setEditing(false);
-    replace(null);
+    if (value) removeScreenshot(value, removal);
   };
 
   if (!value) {
@@ -133,7 +141,7 @@ export function ScreenshotField({ value, onChange, onAdd, adding = false, onDisc
           label={t.screenshot.remove}
           icon="trash"
           variant="danger"
-          onPress={() => void confirmRemove().then((yes) => yes && remove())}
+          onPress={() => void askToRemoveScreenshot(value, removal)}
           disabled={disabled}
           testID="screenshot-remove"
         />

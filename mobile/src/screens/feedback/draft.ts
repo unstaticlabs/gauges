@@ -176,6 +176,16 @@ export function canSend(state: FormState): boolean {
 }
 
 /**
+ * `true` when the area above Send shows "Remove the screenshot", under the
+ * error: after "too large" only, while the screenshot is in the form. Send
+ * stays off in that state, and "Remove" in the field can be more than a
+ * screen higher.
+ */
+export function showsRemoveUnderStatus(state: FormState): boolean {
+  return state.status === 'tooLarge' && state.screenshot !== null;
+}
+
+/**
  * `true` when the form can take a picked image: no send runs, the message
  * is not sent, and no screenshot is in the form. An image that comes when
  * this is `false` changes nothing (see `pick.ts`).

@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../theme';
@@ -26,6 +27,8 @@ export interface ButtonProps {
   widthLabel?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
+  /** The pressable view, for example to move the focus of a screen reader to the button. */
+  ref?: Ref<ComponentRef<typeof View>>;
 }
 
 /**
@@ -45,6 +48,7 @@ export function Button({
   widthLabel,
   testID,
   style,
+  ref,
 }: ButtonProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const background = {
@@ -81,6 +85,7 @@ export function Button({
 
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
