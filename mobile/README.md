@@ -254,7 +254,7 @@ The release builds need the config of your deployment (see "Config").
 
 | Command | What it does |
 |---|---|
-| `npm run deploy:web` | Builds the website into `dist/` and checks it: no emulator host, the config of `.env.local`, the Content-Security-Policy hashes, and no HTML comment in the static pages. It prints the deploy command. With `-- --deploy`, it also deploys to Firebase Hosting. |
+| `npm run deploy:web` | Builds the website into `dist/` and checks it: no emulator host, the config of `.env.local`, the Content-Security-Policy hashes, and no HTML comment in the static pages. It refuses to build while a page in `public/` holds a mark of a fact to give before publication, such as `[HOST NAME AND COUNTRY: TO BE GIVEN BEFORE PUBLICATION]`. It prints the deploy command. With `-- --deploy`, it also deploys to Firebase Hosting. |
 | `npm run build:android` | A clean prebuild, then a signed Android App Bundle in `build/`. Add `-- --apk` for an APK too. Add `-- --upload` to upload the bundle to a Google Play track after the build (it needs the service account below). |
 | `npm run build:ios` | A clean prebuild, then a signed `.ipa` in `build/`. Add `-- --unsigned` for a compile check without signing. Add `-- --upload` to upload the `.ipa` to App Store Connect after the export (it needs the API key below). |
 

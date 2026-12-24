@@ -8,7 +8,8 @@
  *
  * It needs the config of your deployment: `.env.local` with the Firebase
  * web config (see `.env.example`), and `.firebaserc` with the same project
- * (see `.firebaserc.example`). It refuses to build in demo mode.
+ * (see `.firebaserc.example`). It refuses to build in demo mode, and while
+ * a page in `public/` holds a mark of a fact to give before publication.
  *
  * `firebase.json` has the placeholders `${FIREBASE_AUTH_DOMAIN}` and
  * `${FEEDBACK_ORIGIN}` in the Content-Security-Policy. The script writes
@@ -26,7 +27,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { bundleHasFeedbackUrl, feedbackOrigin as readFeedbackOrigin } from './feedback-origin.mjs';
-import { findComments, isStaticPage } from './static-pages.mjs';
+import { findComments, findPlaceholders, isStaticPage } from './static-pages.mjs';
 
 const EMULATOR_VAR = 'EXPO_PUBLIC_FIREBASE_EMULATOR_HOST';
 const REQUIRED_VARS = [
@@ -127,6 +128,22 @@ if (feedbackUrl) {
   const checked = readFeedbackOrigin(feedbackUrl);
   if (checked.error) fail(`${FEEDBACK_VAR} ${checked.error}`);
   feedbackOrigin = checked.origin;
+}
+
+// The static pages go online as they are. A page that still holds a mark of
+// a fact to give, for example "[HOST NAME AND COUNTRY: TO BE GIVEN BEFORE
+// PUBLICATION]", must not: the script stops before the build, so it never
+// prints or runs the deploy command.
+const publicDir = join(root, 'public');
+const marks = readdirSync(publicDir)
+  .filter((name) => name.endsWith('.html'))
+  .sort()
+  .flatMap((name) => findPlaceholders(read(join(publicDir, name))).map((mark) => `${name}: ${mark}`));
+if (marks.length > 0) {
+  fail(
+    `The pages in public/ still hold facts to give before publication:\n  ${marks.join('\n  ')}\n` +
+      'Write the facts in place of the marks, then run this script again. Nothing was built or deployed.',
+  );
 }
 
 // The Hosting config with the auth domain and the feedback origin of this deployment.

@@ -6,7 +6,8 @@
  * markers (`<!--$-->`) that the app needs.
  *
  * The static pages are published as they are, so they must have no HTML
- * comments. `scripts/deploy-web.mjs` and the tests check it.
+ * comments, and no mark of a fact still to give. `scripts/deploy-web.mjs`
+ * and the tests check it.
  */
 
 /** The text of a `<script>` or `<style>` element is not HTML: skip it. */
@@ -21,4 +22,16 @@ export function isStaticPage(text) {
 /** The HTML comments of the text, outside `<script>` and `<style>` elements. */
 export function findComments(text) {
   return text.replace(RAW_TEXT, '').match(COMMENT) ?? [];
+}
+
+/**
+ * A visible mark that holds the place of a fact to give before the pages go
+ * online, for example `[HOST NAME AND COUNTRY: TO BE GIVEN BEFORE
+ * PUBLICATION]` or `[DATE OF PUBLICATION: TO BE SET WHEN PUBLISHED]`.
+ */
+const PLACEHOLDER = /\[[^\]\n]*:\s*TO BE [^\]\n]*\]/g;
+
+/** The marks of the text that are still to fill in before publication. */
+export function findPlaceholders(text) {
+  return text.match(PLACEHOLDER) ?? [];
 }

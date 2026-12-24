@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { findComments, isStaticPage } from '../static-pages.mjs';
+import { findComments, findPlaceholders, isStaticPage } from '../static-pages.mjs';
 
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 
@@ -57,18 +57,46 @@ function part(name, start, end) {
   return text.slice(from, to < 0 ? undefined : to).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
 }
 
-const HOST = '[HOST NAME AND COUNTRY: TO BE GIVEN BEFORE PUBLICATION]';
+test('finds the marks of facts to give before publication', () => {
+  const marked = page.replace(
+    '<p>Text</p>',
+    '<p>Our host [HOST NAME AND COUNTRY: TO BE GIVEN BEFORE PUBLICATION].</p>\n<p>Last update: [DATE OF PUBLICATION: TO BE SET WHEN PUBLISHED]</p>',
+  );
+  assert.deepEqual(findPlaceholders(marked), [
+    '[HOST NAME AND COUNTRY: TO BE GIVEN BEFORE PUBLICATION]',
+    '[DATE OF PUBLICATION: TO BE SET WHEN PUBLISHED]',
+  ]);
+  assert.deepEqual(findPlaceholders(page), []);
+  assert.deepEqual(findPlaceholders('<p>See [1] and [the list: below].</p>'), []);
+});
 
-test('the pages say where feedback goes, what stays, and keep the mark of the host', () => {
+// These checks read the sentences, so they pass with a mark or with the
+// real fact. `scripts/deploy-web.mjs` refuses to publish a page with a mark.
+test('the pages say where feedback goes, who reads it, and what stays', () => {
   // The service of feedback gets technical data too, not only Google.
   const technical = part('privacy.html', '<td>Technical data</td>', '</tr>');
-  assert.match(technical, /feedback/);
-  assert.ok(technical.includes(HOST), 'the "Technical data" row has no mark of the host');
+  assert.match(technical, /When you send feedback, the service that receives it, at our host \S.*?, also receives your IP address/);
+
+  // Who receives your data: the host of the feedback tool, the people who sort
+  // it, the AI agents, and the providers of their models. An agent reads all
+  // the feedback, the email address and the account ID too when they were
+  // sent, so the provider gets "your feedback", not only "your message".
+  const receives = part('privacy.html', '<h2>Who receives your data</h2>', '<h2>');
+  assert.match(receives, /goes to the tool where we sort feedback, at our host \S/);
+  assert.match(receives, /When an AI agent reads your feedback, your feedback goes to the provider of its AI model/);
 
   // Transfers: the host of the feedback tool and the providers of the AI models.
   const transfers = part('privacy.html', '<h2>Transfers outside the European Union</h2>', '<h2>');
-  assert.ok(transfers.includes(HOST), 'the transfers have no mark of the host');
-  assert.match(transfers, /AI model/);
+  assert.match(transfers, /Your feedback goes to our host \S/);
+  assert.match(transfers, /When an AI agent reads your feedback, your feedback goes to the provider of its AI model \S/);
+  assert.match(transfers, /the transfer relies on \S/);
+
+  for (const [name, text] of [
+    ['Who receives your data', receives],
+    ['Transfers', transfers],
+  ]) {
+    assert.doesNotMatch(text, /your message goes to/, `"${name}" says "your message" for what the AI provider gets`);
+  }
 
   // "In short" no longer says that the app deletes all data.
   const short = part('privacy.html', '<strong>In short:</strong>', '</p>');
@@ -78,7 +106,7 @@ test('the pages say where feedback goes, what stays, and keep the mark of the ho
   const stays = part('delete-account.html', '<h2>What stays</h2>', '</ul>');
   assert.match(stays, /feedback that you sent/);
 
-  // Legal notice: the host of the feedback tool, with the mark.
+  // Legal notice: the host of the feedback tool.
   const host = part('legal.html', '<h2>Host</h2>', '</ul>');
-  assert.ok(host.includes(HOST), 'the "Host" section has no mark of the host');
+  assert.match(host, /Feedback that you send from the app: our host \S/);
 });
