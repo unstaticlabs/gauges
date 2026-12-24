@@ -48,6 +48,11 @@ const SNAP = { duration: 180 };
  */
 const ACTION_COLORS = { pause: '#6B6B6B', archive: '#6B6B6B', edit: '#0A6FD6' } as const;
 const IS_WEB = Platform.OS === 'web';
+/**
+ * The swipe buttons are behind the row. On the website, they stay out of the
+ * Tab order and the screen reader: the menu button has the same actions.
+ */
+const HIDDEN_ON_WEB = IS_WEB ? ({ tabIndex: -1, 'aria-hidden': true } as const) : {};
 
 export interface GaugeRowProps {
   gauge: GaugeData;
@@ -373,6 +378,7 @@ function DonePanel({ offset, resume, onPress }: { offset: SharedValue<number>; r
       <Pressable
         accessible={false}
         importantForAccessibility="no-hide-descendants"
+        {...HIDDEN_ON_WEB}
         onPress={onPress}
         style={[styles.doneButton, { gap: spacing.xs }]}
         testID={resume ? 'row-resume' : 'row-done'}
@@ -446,6 +452,7 @@ function ActionButton({
       <Pressable
         accessible={false}
         importantForAccessibility="no-hide-descendants"
+        {...HIDDEN_ON_WEB}
         onPress={onPress}
         style={[styles.actionButton, { gap: spacing.xs }]}
         testID={testID}

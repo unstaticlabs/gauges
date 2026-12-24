@@ -1,3 +1,4 @@
+import { usePathname } from 'expo-router';
 import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,6 +34,8 @@ export function StartScreen() {
   const { logIn, busy, sheet } = useLogIn();
   const [starting, setStarting] = useState(false);
   const web = Platform.OS === 'web';
+  // A person who opens an invite link sees why they must log in.
+  const invited = usePathname() === '/invite';
 
   const withoutAccount = () => {
     setStarting(true);
@@ -61,7 +64,11 @@ export function StartScreen() {
             {t.account.startTitle}
           </Text>
           <Text style={[typography.body, { color: colors.textMuted }]}>
-            {web && !session.anonymousAllowed ? `${t.account.startBody} ${t.account.startBodyWeb}` : t.account.startBody}
+            {invited
+              ? t.account.invited
+              : web && !session.anonymousAllowed
+                ? `${t.account.startBody} ${t.account.startBodyWeb}`
+                : t.account.startBody}
           </Text>
         </View>
         <View style={{ gap: spacing.md }}>

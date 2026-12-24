@@ -29,6 +29,7 @@ export const en = {
     startTitle: 'Gauges',
     startBody: 'See at a glance which chores need you, and share them with the people you live with.',
     startBodyWeb: 'Log in to see your gauges.',
+    invited: 'You are invited to share chores in Gauges. Log in to join.',
     continueWith: (provider: string) => `Continue with ${provider}`,
     withoutAccount: 'Continue without an account',
     withoutAccountHelp: 'Your gauges stay on this phone only. You can log in later in Settings.',

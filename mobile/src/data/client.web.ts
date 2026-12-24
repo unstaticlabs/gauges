@@ -43,6 +43,7 @@ import { EMULATOR_PROJECT_ID, emulatorConfig, type EmulatorConfig, firebaseWebCo
 import { createFirestoreRepository } from './firestoreRepository';
 import { CredentialInUseError, type AuthPort, type DeviceStore, type FirestorePort, type Platform } from './port';
 import { toAuthUser as mapUser, providerIdOf } from './providers';
+import { serverFirst } from './serverFirst';
 import { type AuthUser, DataError, type LoginProvider, type Repository } from './repository';
 import { withoutAnonymous } from './withoutAnonymous';
 
@@ -86,12 +87,23 @@ export function webFirestorePort(db: Firestore): FirestorePort {
       const snap = await getDoc(doc(db, path));
       return snap.exists() ? snap.data() : null;
     },
-    watchMembership: (path, uid, onNext, onError) =>
-      onSnapshot(
+    watchMembership: (path, uid, onNext, onError) => {
+      const list = serverFirst(onNext, onError);
+      const unsubscribe = onSnapshot(
         query(collection(db, path), where('members', 'array-contains', uid)),
-        (snap) => onNext(snap.docs.map((d) => ({ id: d.id, data: d.data() }))),
-        onError,
-      ),
+        // The metadata changes tell when the server confirms an empty list.
+        { includeMetadataChanges: true },
+        (snap) => list.next(snap.docs.map((d) => ({ id: d.id, data: d.data() })), snap.metadata.fromCache),
+        (error) => {
+          list.stop();
+          onError(error);
+        },
+      );
+      return () => {
+        list.stop();
+        unsubscribe();
+      };
+    },
     listMembership: async (path, uid) => {
       const snap = await getDocs(query(collection(db, path), where('members', 'array-contains', uid)));
       return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
