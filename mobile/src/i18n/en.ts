@@ -361,6 +361,8 @@ export const en = {
     emailHelp: 'We use it only to answer this message.',
     emailInvalid: 'Check the email address, or leave it empty.',
     leaves: 'What leaves your phone',
+    /** On the web, the app runs on a computer too. */
+    leavesWeb: 'What leaves your device',
     item: {
       message: 'Your message and its type',
       app: (version: string, platform: string) => `Gauges ${version} on ${platform}`,
@@ -368,20 +370,35 @@ export const en = {
       reference: 'A random reference for this message',
       supportCode: 'Support code: your user ID is written on your message, so that we can find your account if you ask us for help.',
       noSupportCode: 'No support code: your user ID is not written on your message.',
-      removeSupportCode: 'Remove',
-      addSupportCode: 'Add it back',
+      removeSupportCode: 'Remove the support code',
+      addSupportCode: 'Add the support code back',
+      /** With a Google or an Apple login. */
       proof: 'Proof that you are logged in',
+      /** With no login. */
+      proofNoLogin: 'Proof that it comes from the app',
     },
+    /**
+     * The text of the sign-in proof. Before the form could read the proof,
+     * it says "can share" and names all that each login can share.
+     */
     proof: {
       anonymous:
         'Your user ID. It always goes with your message, so that we know it comes from the app and can limit how many messages an account sends.',
-      /** `logins` is "Google", "Apple", or "Google and Apple"; `count` is how many. */
-      login: (logins: string, count: number, parts: string) =>
-        `Your user ID, and what your ${count === 0 ? 'login shares' : count === 1 ? `${logins} login shares` : `${logins} logins share`} with Gauges: ${parts}. It always goes with your message, so that we know it comes from the app and can limit how many messages an account sends.`,
-      emails: (emails: string, count: number) => (count === 1 ? `your email address (${emails})` : `your email addresses (${emails})`),
+      line: (who: string, parts: string) =>
+        `Your user ID, and what ${who} with Gauges: ${parts}. It always goes with your message, so that we know it comes from the app and can limit how many messages an account sends.`,
+      /** "your Google login shares", "your Google and Apple logins can share". */
+      logins: (count: number, logins: string, can: boolean) =>
+        `your ${logins} ${count === 1 ? 'login' : 'logins'} ${can ? 'can share' : count === 1 ? 'shares' : 'share'}`,
+      /** Some data and no known login. */
+      account: (can: boolean) => (can ? 'your account can share' : 'your account shares'),
+      emails: (count: number, emails: string) => `your ${count === 1 ? 'email address' : 'email addresses'} (${emails})`,
+      /** Before the proof is read, when the session does not know an address of a login. */
+      eachLoginEmail: 'the email address of each login',
+      /** Before the proof is read, for an account with no known login. */
+      someEmail: 'your email address',
       name: 'your name',
       picture: 'a link to your profile photo',
-      account: (login: string) => `your ${login} account number`,
+      accounts: (count: number, logins: string) => `your ${logins} ${count === 1 ? 'account number' : 'account numbers'}`,
     },
     leavesNothingElse: 'Nothing else: no other photo, no location, no contacts.',
     platforms: { ios: 'iOS', android: 'Android', web: 'the web' },
@@ -397,10 +414,12 @@ export const en = {
     copyReference: 'Copy reference',
     referenceCopied: 'Reference copied',
     failed: 'Could not send. Try again. If the first try reached us, we still get your message only once.',
-    offline: 'No connection. Your message stays here. Try again when you are online.',
+    /** The app cannot always tell no network from a service that does not answer: this text is true in both cases. */
+    offline: 'Could not reach Gauges. Your message stays here. Check your connection, then try again.',
     rateLimited: 'Too many messages for now. Your message stays here. Try again in an hour. If it still does not go, try again tomorrow.',
     unsavedTitle: 'Discard your message?',
     unsavedBody: 'It is not saved on this phone.',
+    unsavedBodyWeb: 'It is not saved on this device.',
     discard: 'Discard',
     keepWriting: 'Keep writing',
   },

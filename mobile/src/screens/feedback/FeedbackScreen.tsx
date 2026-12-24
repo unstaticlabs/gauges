@@ -3,10 +3,10 @@ import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
 import { Redirect, useNavigation, usePreventRemove, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, type HostInstance, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FEEDBACK_URL, getRepository } from '@/data';
+import { DataError, FEEDBACK_URL, getRepository } from '@/data';
 import { errorMessage, t } from '@/i18n';
 import { useSession, useToast } from '@/state';
 import { Button, Icon, TextField, TOUCH_TARGET } from '@/ui/components';
@@ -14,8 +14,9 @@ import { confirm, useAndroidKeyboardHeight } from '@/ui/platform';
 import { fonts, useTheme } from '@/ui/theme';
 
 import { Section } from '../Section';
+import { sendAnnouncement, STATUS_TEXT, supportCodeAnnouncement } from './announce';
 import { canSend, editDraft, finishSending, type FormState, type FormStatus, openForm, startSending } from './draft';
-import { guessProof, type ProofContents, readProof } from './proof';
+import { type ProofContents, readProof, shownProof } from './proof';
 import {
   buildFeedbackRequest,
   EMAIL_MAX_LENGTH,
@@ -28,16 +29,20 @@ import {
   MESSAGE_MAX_LENGTH,
   MESSAGE_WARN_AT,
 } from './request';
-import { sendFeedback } from './send';
+import { sendFeedback, type SendOutcome } from './send';
+import { useAnnouncer } from './useAnnouncer';
 
 const MAX_WIDTH = 640;
 
-/** The text of the line above Send after a send that did not reach "Sent". */
-const STATUS_TEXT: Partial<Record<FormStatus, string>> = {
-  failed: t.feedback.failed,
-  offline: t.feedback.offline,
-  rateLimited: t.feedback.rateLimited,
-};
+/** On the web, the app runs on a computer too: the texts say "device", not "phone". */
+const ON_WEB = Platform.OS === 'web';
+
+/**
+ * The web can focus a text only when it has a tab index; -1 keeps it out of
+ * the Tab order. React Native Web reads `tabIndex`, which the types of
+ * React Native do not have.
+ */
+const FOCUSABLE_ON_WEB = (ON_WEB ? { tabIndex: -1 } : {}) as object;
 
 /** What the app adds to each message. It does not change while the app runs. */
 const FEEDBACK_CONTEXT: FeedbackContext = {
@@ -55,7 +60,13 @@ export function FeedbackScreen() {
   return <FeedbackForm url={FEEDBACK_URL} />;
 }
 
-/** The contents of the sign-in proof, read from the token. Only this summary stays, never the token. */
+/**
+ * The contents of the sign-in proof, read from the token. Only this summary
+ * stays, never the token. Before the token is read, the line is the
+ * estimate of the session, which names all that each login can share. Once
+ * read (when the form opens, or at Send), the line names the token, and it
+ * never goes back to the estimate.
+ */
 function useProofContents(): [ProofContents, (token: string) => void] {
   const { user } = useSession();
   const [read, setRead] = useState<ProofContents | null>(null);
@@ -72,13 +83,13 @@ function useProofContents(): [ProofContents, (token: string) => void] {
         if (live && contents) setRead(contents);
       })
       .catch(() => {
-        // Offline with an old token: the line uses the session user until a send reads the token.
+        // Offline with an old token: the line stays the estimate until Send reads the token.
       });
     return () => {
       live = false;
     };
   }, [user?.uid]);
-  return [read ?? guessProof(user), take];
+  return [shownProof(read, user), take];
 }
 
 function FeedbackForm({ url }: { url: string }) {
@@ -98,7 +109,8 @@ function FeedbackForm({ url }: { url: string }) {
 
   const draftHasContent = form.draft.message.trim() !== '' || form.draft.email.trim() !== '';
   const { leave } = useDiscardPrompt(draftHasContent && form.status !== 'sent');
-  const [announcement, announce] = useAnnouncer();
+  const { announce, region } = useAnnouncer('feedback-live');
+  useSendAnnouncement(form.status, announce);
 
   const edit = (patch: Partial<FeedbackDraft>) => setForm((current) => editDraft(current, patch, randomUUID));
 
@@ -109,18 +121,17 @@ function FeedbackForm({ url }: { url: string }) {
     if (next === form || !next.prepared) return;
     sending.current = true;
     setForm(next);
-    // The proof goes to the configured address only, and stays inside `sendFeedback`.
-    const outcome = await sendFeedback({
-      url,
-      getProof: () => getRepository().signInProof(),
-      onProof: takeProof,
-      request: next.prepared,
-      fetch: (input, init) => fetch(input, init),
-    });
+    let outcome: SendOutcome;
+    try {
+      // The proof goes to the configured address only, and stays in this function.
+      const token = await getRepository().signInProof();
+      takeProof(token);
+      outcome = await sendFeedback({ url, proof: token, request: next.prepared, fetch: (input, init) => fetch(input, init) });
+    } catch (error) {
+      outcome = error instanceof DataError && error.code === 'unavailable' ? 'offline' : 'failed';
+    }
     sending.current = false;
-    if (!mounted.current) return;
-    setForm((current) => finishSending(current, outcome, randomUUID));
-    announce(announcementOf(outcome));
+    if (mounted.current) setForm((current) => finishSending(current, outcome, randomUUID));
   };
 
   return (
@@ -140,13 +151,13 @@ function FeedbackForm({ url }: { url: string }) {
       ]}
     >
       <View style={[styles.column, { gap: spacing.xl }]}>
-        <WebLiveRegion text={announcement} />
         {form.status === 'sent' && form.sentReference ? (
-          <SentPanel reference={form.sentReference} email={form.sentEmail} onClose={leave} announce={announce} />
+          <SentPanel reference={form.sentReference} email={form.sentEmail} onClose={leave} />
         ) : (
-          <FormFields form={form} proof={proof} onEdit={edit} onSend={send} />
+          <FormFields form={form} proof={proof} onEdit={edit} onSend={send} announce={announce} />
         )}
       </View>
+      {region}
     </ScrollView>
   );
 }
@@ -156,11 +167,13 @@ function FormFields({
   proof,
   onEdit,
   onSend,
+  announce,
 }: {
   form: FormState;
   proof: ProofContents;
   onEdit: (patch: Partial<FeedbackDraft>) => void;
   onSend: () => void;
+  announce: (text: string) => void;
 }) {
   const { colors, spacing, typography } = useTheme();
   const { draft, status } = form;
@@ -175,11 +188,23 @@ function FormFields({
   const retry = status === 'failed' || status === 'offline';
   const left = MESSAGE_MAX_LENGTH - draft.message.length;
   const emailError = emailTouched && !isEmailValid(draft.email) ? t.feedback.emailInvalid : null;
+  const leaveEmail = () => {
+    setEmailTouched(true);
+    // Heard when the user leaves the field with a wrong address.
+    if (!isEmailValid(draft.email)) announce(t.feedback.emailInvalid);
+  };
+  const toggleSupportCode = () => {
+    const included = !draft.includeSupportCode;
+    onEdit({ includeSupportCode: included });
+    announce(supportCodeAnnouncement(included));
+  };
 
   return (
     <>
       <View style={{ gap: spacing.sm }}>
-        <Text style={[typography.section, { color: colors.text }]}>{t.feedback.kind}</Text>
+        <Text style={[typography.section, { color: colors.text }]} aria-hidden>
+          {t.feedback.kind}
+        </Text>
         <KindPicker value={draft.kind} onChange={(kind) => onEdit({ kind })} disabled={busy} />
       </View>
 
@@ -201,9 +226,10 @@ function FormFields({
         label={t.feedback.email}
         value={draft.email}
         onChangeText={(email) => onEdit({ email })}
-        onBlur={() => setEmailTouched(true)}
+        onBlur={leaveEmail}
         help={t.feedback.emailHelp}
         error={emailError}
+        announceError={false}
         keyboardType="email-address"
         autoCapitalize="none"
         autoCorrect={false}
@@ -214,7 +240,7 @@ function FormFields({
         testID="feedback-email"
       />
 
-      <Section title={t.feedback.leaves}>
+      <Section title={ON_WEB ? t.feedback.leavesWeb : t.feedback.leaves}>
         <View style={{ gap: spacing.sm }} testID="feedback-leaves">
           {items.map((item) => (
             <View key={item.key} style={[styles.item, { gap: spacing.sm }]}>
@@ -230,7 +256,7 @@ function FormFields({
                   <Button
                     label={draft.includeSupportCode ? t.feedback.item.removeSupportCode : t.feedback.item.addSupportCode}
                     variant="plain"
-                    onPress={() => onEdit({ includeSupportCode: !draft.includeSupportCode })}
+                    onPress={toggleSupportCode}
                     disabled={busy}
                     style={[styles.start, { marginLeft: -spacing.sm }]}
                     testID="feedback-support-code"
@@ -244,6 +270,7 @@ function FormFields({
       </Section>
 
       <View style={{ gap: spacing.sm }}>
+        {/* Screen readers hear this text through the announcer of the screen, once. */}
         {statusText ? (
           <Text style={[typography.callout, { color: colors.danger }]} testID="feedback-status">
             {statusText}
@@ -313,20 +340,12 @@ function KindPicker({
  * user closes it. The reference is never cut: on a narrow screen it breaks
  * after its third hyphen, never inside a group.
  */
-function SentPanel({
-  reference,
-  email,
-  onClose,
-  announce,
-}: {
-  reference: string;
-  email: string | null;
-  onClose: () => void;
-  announce: (text: string) => void;
-}) {
+function SentPanel({ reference, email, onClose }: { reference: string; email: string | null; onClose: () => void }) {
   const { colors, radius, spacing, typography } = useTheme();
   const showToast = useToast();
   const [copied, setCopied] = useState(false);
+  const { announce, region } = useAnnouncer('feedback-sent-live');
+  const title = useFocusOnMount();
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 2000);
@@ -350,7 +369,13 @@ function SentPanel({
     <View style={{ gap: spacing.lg }} testID="feedback-sent">
       <View style={[styles.item, { gap: spacing.sm }]}>
         <Icon name="check" color={colors.accent} size={24} />
-        <Text style={[typography.heading, styles.flex, { color: colors.text }]} accessibilityRole="header">
+        <Text
+          ref={title}
+          style={[typography.heading, styles.flex, { color: colors.text }]}
+          accessibilityRole="header"
+          {...FOCUSABLE_ON_WEB}
+          testID="feedback-sent-title"
+        >
           {t.feedback.sent}
         </Text>
       </View>
@@ -386,39 +411,38 @@ function SentPanel({
         />
         <Button label={t.common.close} onPress={onClose} testID="feedback-close" />
       </View>
+      {region}
     </View>
   );
 }
 
-/** The text that screen readers hear for a status, or `null`. */
-const announcementOf = (status: FormStatus) => (status === 'sent' ? t.feedback.sent : (STATUS_TEXT[status] ?? null));
+/** Screen readers hear the error of a send once, when the send ends. "Sent" moves the focus instead. */
+function useSendAnnouncement(status: FormStatus, announce: (text: string) => void) {
+  const previous = useRef<FormStatus>(status);
+  useEffect(() => {
+    const text = sendAnnouncement(previous.current, status);
+    previous.current = status;
+    if (text) announce(text);
+  }, [status, announce]);
+}
 
 /**
- * Screen readers hear the result of each send. iOS and Android get it from
- * the system. React Native Web does not implement the system call, so the
- * web gets it from a live region that stays on the screen (`WebLiveRegion`):
- * a live region that appears with its text is not read. Gives the text of
- * that region, and the function that announces. Two equal results in a row
- * differ by an invisible space, so that the second is read too.
+ * Moves the focus of the screen reader (and of the keyboard, on the web) to
+ * an element when it appears. The button that had the focus is gone.
  */
-function useAnnouncer(): [string, (text: string | null) => void] {
-  const [announcement, setAnnouncement] = useState('');
-  const announce = (text: string | null) => {
-    if (!text) return;
-    if (Platform.OS === 'web') setAnnouncement((previous) => (previous === text ? `${text}\u00a0` : text));
-    else AccessibilityInfo.announceForAccessibility(text);
-  };
-  return [announcement, announce];
-}
-
-/** A live region for screen readers on the web. It takes no space and shows nothing. */
-function WebLiveRegion({ text }: { text: string }) {
-  if (Platform.OS !== 'web') return null;
-  return (
-    <View role="status" aria-live="polite" style={styles.visuallyHidden} testID="feedback-live-region">
-      <Text>{text}</Text>
-    </View>
-  );
+function useFocusOnMount() {
+  const ref = useRef<HostInstance>(null);
+  useEffect(() => {
+    // After the first layout, so that the element can take the focus.
+    const timer = setTimeout(() => {
+      const element = ref.current;
+      if (!element) return;
+      if (ON_WEB) (element as unknown as { focus?: () => void }).focus?.();
+      else AccessibilityInfo.sendAccessibilityEvent(element, 'focus');
+    }, 100);
+    return () => clearTimeout(timer);
+  }, []);
+  return ref;
 }
 
 /** Asks before the user leaves a form with a text that was not sent: the form keeps nothing. */
@@ -430,7 +454,7 @@ function useDiscardPrompt(unsent: boolean): { leave: () => void } {
   usePreventRemove(unsent && !leaving, ({ data }) => {
     void confirm({
       title: t.feedback.unsavedTitle,
-      message: t.feedback.unsavedBody,
+      message: ON_WEB ? t.feedback.unsavedBodyWeb : t.feedback.unsavedBody,
       confirmLabel: t.feedback.discard,
       cancelLabel: t.feedback.keepWriting,
       destructive: true,
@@ -486,12 +510,5 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-  },
-  visuallyHidden: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
-    overflow: 'hidden',
-    opacity: 0,
   },
 });

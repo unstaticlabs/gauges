@@ -170,7 +170,12 @@ With `EXPO_PUBLIC_FEEDBACK_URL` set, Settings shows "Help and feedback".
 Its row "Send feedback" opens a form: the kind (a problem, an idea, or
 something else), the message (4,000 characters at most), an optional
 email, and the support code, which is on by default. Above Send, the list
-"What leaves your phone" names each field that the request carries. The
+"What leaves your phone" ("What leaves your device" on the web) names each
+field that the request carries, and the sign-in proof: each login, each
+address, and each other piece of data that the proof holds. Before the
+app could read the proof (offline with an old proof), the line names all
+that each login can share, so that it never names less than the proof
+that leaves at Send. The
 app builds the list and the request from the same object
 (`src/screens/feedback/request.ts`).
 
@@ -188,14 +193,17 @@ device, and it goes when the form closes.
 | Part | Form |
 |---|---|
 | Request | One `POST` to `EXPO_PUBLIC_FEEDBACK_URL`, with `Authorization: Bearer <Firebase ID token>` and `Content-Type: application/json`. No cookie, no redirect. The body is JSON in UTF-8, 2,000,000 bytes at most. |
-| Fields | `reference`: a random UUID version 4, in lowercase. `kind`: `problem`, `idea`, or `other`. `message`: 1 to 4,000 characters. `app_version`. `platform`: `ios`, `android`, or `web`. `email`: optional, 254 characters at most. `include_account_id`: `true` when the user keeps the support code; the endpoint then reads the user ID in the ID token, never in the body. The contract also has `error_text` (optional, 1,000 characters at most) and `image_jpeg_base64` (optional, a JPEG of 1,000,000 bytes at most before the encoding, 1,600 pixels at most on the long side). This version of the app sends neither. |
-| Answers | `201` with `{"status":"created","reference":"…"}`, or `200` with `{"status":"duplicate","reference":"…"}`: the app shows "Sent" only when the reference is its own. `429`: too many messages. A redirect, any other answer, an answer that the app cannot read, or no answer in 30 seconds (counted from the tap, the reading of the ID token included): "Try again". The app never follows a redirect. No answer from the network: offline. |
+| Fields | `reference`: a random UUID version 4, in lowercase. `kind`: `problem`, `idea`, or `other`. `message`: 1 to 4,000 characters. `app_version`. `platform`: `ios`, `android`, or `web`. `email`: optional, 254 characters at most. `include_account_id`: `true` when the user keeps the support code; the endpoint then reads the user ID in the ID token, never in the body. The app leaves out `email` when the user types none, and `include_account_id` when the user removes the support code, so that the list above Send names each field of the body: the endpoint reads a missing `email` as no email, and a missing `include_account_id` as `false`. The contract also has `error_text` (optional, 1,000 characters at most) and `image_jpeg_base64` (optional, a JPEG of 1,000,000 bytes at most before the encoding, 1,600 pixels at most on the long side). This version of the app sends neither. |
+| Answers | `201` with `{"status":"created","reference":"…"}`, or `200` with `{"status":"duplicate","reference":"…"}`: the app shows "Sent" only when the reference is its own. `429`: too many messages. Any other answer, a redirect (the app never follows it), an answer that the app cannot read, or no answer in 30 seconds: "Could not send". No answer from the network: "Could not reach Gauges". |
 | Browser | The website calls the endpoint from another origin, so the endpoint answers the preflight (`OPTIONS`) and allows the origin of the website, the method `POST`, and the headers `authorization` and `content-type`. `npm run deploy:web` adds the origin of the endpoint to the Content-Security-Policy. |
 
 The app makes the reference when the form opens, and builds the body one
 time, at the first Send of a content. "Try again" sends the same bytes
 with the same reference, so that the endpoint can keep one message when
 the first answer was lost. A change of the content makes a new reference.
+When the content becomes again one that the form sent without "Sent" (an
+edit, then its undo), the form takes that request back, with its
+reference and its bytes.
 After "Sent", the form shows the reference, so that the user can name
 the message later. The app never tries again by itself.
 
@@ -216,7 +224,7 @@ While the service runs, type a mode and press Enter to change it:
 
 | Mode | What it does with a valid request |
 |---|---|
-| `created` | Keeps it and answers `created`. The same reference with the same bytes gets `duplicate`; with other bytes, 409. |
+| `created` | Keeps it and answers `created`. The same reference again gets `duplicate`. |
 | `drop-first` | Keeps the first new message, then closes the connection with no answer. Then as `created`. |
 | `rate-limited` | Answers 429. |
 | `unavailable` | Answers 503, as an endpoint that is turned off. |

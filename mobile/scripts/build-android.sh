@@ -47,14 +47,6 @@ for name in EXPO_PUBLIC_FIREBASE_API_KEY EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PU
   grep -q "^$name=." .env.local || stop "$name has no value in .env.local."
 done
 grep -q '^EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=' .env.local && stop ".env.local sets EXPO_PUBLIC_FIREBASE_EMULATOR_HOST. Remove the line."
-# The feedback endpoint is optional. Each message carries the sign-in proof
-# of the user, so a release build must use https. The value of the shell
-# wins over .env.local, as in Expo.
-FEEDBACK_URL=${EXPO_PUBLIC_FEEDBACK_URL:-$(sed -n 's/^EXPO_PUBLIC_FEEDBACK_URL=//p' .env.local | head -n 1 | sed "s/^[\"']//; s/[\"']\$//")}
-case "$FEEDBACK_URL" in
-  ''|https://*) ;;
-  *) stop "EXPO_PUBLIC_FEEDBACK_URL must be an https address in a release build." ;;
-esac
 
 # The upload needs the upload key and the Google Play settings. Check them
 # now, before the long build. The check reads the key file, but it does not

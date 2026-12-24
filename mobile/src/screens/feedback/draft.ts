@@ -1,4 +1,12 @@
-import { buildFeedbackRequest, emptyDraft, type FeedbackContext, type FeedbackDraft, type FeedbackRequest, isSendable } from './request';
+import {
+  buildFeedbackRequest,
+  emptyDraft,
+  type FeedbackContext,
+  type FeedbackDraft,
+  type FeedbackRequest,
+  hasSameContent,
+  isSendable,
+} from './request';
 import type { SendOutcome } from './send';
 
 /**
@@ -8,7 +16,10 @@ import type { SendOutcome } from './send';
  * The reference:
  * - is made when the form opens;
  * - stays for "Try again", with the same bytes (`prepared`);
- * - is new when the content changes, and after a sent message.
+ * - is new when the content changes, and after a sent message;
+ * - comes back, with the same bytes, when the content becomes again one
+ *   that the form sent without "Sent" (`unconfirmed`). That first request
+ *   may have reached the endpoint, so the endpoint keeps the message once.
  */
 
 export type FormStatus = 'editing' | 'sending' | 'sent' | 'rateLimited' | 'failed' | 'offline';
@@ -19,6 +30,11 @@ export interface FormState {
   reference: string;
   /** The request of the first send of this content. "Try again" sends it again. */
   prepared: FeedbackRequest | null;
+  /**
+   * Each request that this form sent and that did not reach "Sent", oldest
+   * first. It lives as long as the form, in memory only.
+   */
+  unconfirmed: readonly FeedbackRequest[];
   status: FormStatus;
   /** The reference of the message that the endpoint confirmed, after "Sent". */
   sentReference: string | null;
@@ -30,7 +46,15 @@ export interface FormState {
 export type NewReference = () => string;
 
 export function openForm(newReference: NewReference): FormState {
-  return { draft: emptyDraft(), reference: newReference(), prepared: null, status: 'editing', sentReference: null, sentEmail: null };
+  return {
+    draft: emptyDraft(),
+    reference: newReference(),
+    prepared: null,
+    unconfirmed: [],
+    status: 'editing',
+    sentReference: null,
+    sentEmail: null,
+  };
 }
 
 const sameDraft = (a: FeedbackDraft, b: FeedbackDraft) =>
@@ -38,14 +62,24 @@ const sameDraft = (a: FeedbackDraft, b: FeedbackDraft) =>
 
 /**
  * Changes the draft. A change of the content makes it another message: it
- * gets a new reference, and the prepared request goes. Nothing changes
- * while a send runs.
+ * gets a new reference, and the prepared request goes. When the content
+ * becomes again the one of a request that did not reach "Sent", that
+ * request comes back, with its reference. Nothing changes while a send runs.
  */
 export function editDraft(state: FormState, patch: Partial<FeedbackDraft>, newReference: NewReference): FormState {
   if (state.status === 'sending') return state;
   const draft = { ...state.draft, ...patch };
   if (sameDraft(draft, state.draft)) return state;
-  return { draft, reference: newReference(), prepared: null, status: 'editing', sentReference: null, sentEmail: null };
+  const earlier = state.unconfirmed.find((request) => hasSameContent(draft, request)) ?? null;
+  return {
+    draft,
+    reference: earlier?.reference ?? newReference(),
+    prepared: earlier,
+    unconfirmed: state.unconfirmed,
+    status: 'editing',
+    sentReference: null,
+    sentEmail: null,
+  };
 }
 
 /** `true` when Send can start: a message within the limits, and no send running. */
@@ -60,7 +94,8 @@ export function canSend(state: FormState): boolean {
 export function startSending(state: FormState, context: FeedbackContext): FormState {
   if (!canSend(state)) return state;
   const prepared = state.prepared ?? buildFeedbackRequest(state.draft, context, state.reference);
-  return { ...state, prepared, status: 'sending', sentReference: null, sentEmail: null };
+  const unconfirmed = state.unconfirmed.includes(prepared) ? state.unconfirmed : [...state.unconfirmed, prepared];
+  return { ...state, prepared, unconfirmed, status: 'sending', sentReference: null, sentEmail: null };
 }
 
 /**
@@ -76,6 +111,7 @@ export function finishSending(state: FormState, outcome: SendOutcome, newReferen
       draft: emptyDraft(),
       reference: newReference(),
       prepared: null,
+      unconfirmed: state.unconfirmed.filter((request) => request !== state.prepared),
       status: 'sent',
       sentReference: state.prepared.reference,
       sentEmail: state.prepared.fields.find((field) => field.key === 'email')?.value ?? null,

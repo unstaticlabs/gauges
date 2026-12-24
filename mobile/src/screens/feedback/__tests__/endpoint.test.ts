@@ -6,7 +6,7 @@ import { HelpSection } from '../HelpSection';
 // Firebase client of `@/data` out of this test.
 jest.mock('@/data', () => ({ FEEDBACK_URL: null }));
 
-describe('the address of the feedback endpoint (AC5, https only)', () => {
+describe('the address of the feedback endpoint (AC5, R9)', () => {
   it.each([undefined, '', '   '])('no address (%p): no feedback', (raw) => {
     expect(feedbackUrl(raw)).toBeNull();
   });

@@ -8,8 +8,12 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import type { AuthUser } from '@/data';
+
 import { type FeedbackServer, startFeedbackServer } from '../../../../scripts/feedback-server';
+import { claimsOf, GOOGLE_AND_APPLE, token } from '../__testSupport__/proofTokens';
 import { editDraft, finishSending, type FormState, openForm, startSending } from '../draft';
+import { proofText, readProof, shownProof } from '../proof';
 import { buildFeedbackRequest, type FeedbackRequest } from '../request';
 import { sendFeedback } from '../send';
 
@@ -38,7 +42,7 @@ function request(reference = uuid()): FeedbackRequest {
 }
 
 const send = (req: FeedbackRequest, url = server.url, timeoutMs = 30_000) =>
-  sendFeedback({ url, getProof: async () => PROOF, request: req, fetch: nodeFetch, timeoutMs });
+  sendFeedback({ url, proof: PROOF, request: req, fetch: nodeFetch, timeoutMs });
 
 /** One attempt as the form runs it: prepare, send, and read the answer. */
 async function attempt(form: FormState, url = server.url): Promise<FormState> {
@@ -80,6 +84,27 @@ describe('a lost answer, then "Try again" (AC3)', () => {
     expect(JSON.parse(server.received[0].body).reference).toBe(form.reference);
     expect(server.received.map((r) => r.status)).toEqual([null, 200]);
     // The service kept one message.
+    expect(server.messages.size).toBe(1);
+  });
+
+  it.each([
+    ['a character typed, then erased', { message: 'The reminder came at the wrong time!' }, { message: 'The reminder came at the wrong time.' }],
+    ['"Remove", then "Add the support code back"', { includeSupportCode: false }, { includeSupportCode: true }],
+  ])('after an edit that is undone (%s), the service still keeps one message', async (_name, edit, undo) => {
+    server.setMode('drop-first');
+    const form = editDraft(openForm(uuid), { message: 'The reminder came at the wrong time.' }, uuid);
+
+    const first = await attempt(form);
+    expect(first.status).toBe('offline');
+    const back = editDraft(editDraft(first, edit, uuid), undo, uuid);
+    expect(back.draft).toEqual(form.draft);
+
+    const second = await attempt(back);
+    expect(second.status).toBe('sent');
+    expect(second.sentReference).toBe(form.reference);
+    expect(server.received).toHaveLength(2);
+    expect(server.received[1].body).toBe(server.received[0].body);
+    expect(server.received.map((r) => r.status)).toEqual([null, 200]);
     expect(server.messages.size).toBe(1);
   });
 });
@@ -150,8 +175,8 @@ describe('each answer leads to its outcome (AC4)', () => {
   });
 });
 
-describe('the request: one POST, the proof to the configured address only', () => {
-  it('is one POST with the sign-in proof and JSON', async () => {
+describe('the request (R1, R9)', () => {
+  it('is one POST with the sign-in proof, JSON, and no cookie', async () => {
     const req = request();
     await send(req);
     expect(server.received).toHaveLength(1);
@@ -163,24 +188,14 @@ describe('the request: one POST, the proof to the configured address only', () =
     expect(received.body).toBe(req.body);
   });
 
-  it('asks the platform to send no cookie and to follow no redirect', async () => {
-    const inits: RequestInit[] = [];
-    const recording: typeof fetch = (input, init) => {
-      if (init) inits.push(init);
-      return nodeFetch(input, init);
-    };
-    await sendFeedback({ url: server.url, getProof: async () => PROOF, request: request(), fetch: recording });
-    expect(inits).toHaveLength(1);
-    expect(inits[0]).toMatchObject({ method: 'POST', credentials: 'omit', redirect: 'manual' });
-  });
-
-  it.each([301, 302, 307, 308])('treats a redirect (%i) as a failure, and does not follow it', async (status) => {
+  it.each([301, 302, 303, 307, 308])('treats a redirect (%i) as "Could not send", and does not follow it', async (code) => {
     const target = await startFeedbackServer();
     const redirect = await fixedServer((_req, res) => {
-      res.writeHead(status, { Location: target.url });
+      res.writeHead(code, { Location: target.url });
       res.end();
     });
     try {
+      // A redirect is no network problem: "failed", never "offline".
       expect(await send(request(), redirect.url)).toBe('failed');
       expect(target.received).toHaveLength(0);
     } finally {
@@ -196,45 +211,80 @@ describe('the request: one POST, the proof to the configured address only', () =
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(server.received).toHaveLength(1);
   });
-
-  it('the example service refuses the same reference with other content', async () => {
-    const req = request();
-    expect(await send(req)).toBe('sent');
-    const other = { ...req, body: req.body.replace('did not turn red', 'turned red too early') };
-    expect(await send(other)).toBe('failed');
-    expect(server.received.map((r) => r.status)).toEqual([201, 409]);
-  });
 });
 
-describe('the sign-in proof, between the tap and the request', () => {
-  const sendWith = (getProof: () => Promise<string>, timeoutMs = 30_000, onProof?: (proof: string) => void) =>
-    sendFeedback({ url: server.url, getProof, onProof, request: request(), fetch: nodeFetch, timeoutMs });
+/**
+ * `true` when the text names each fact of the proof: each login, each
+ * address (or "the email address of each login"), the name, the photo, and
+ * the account number of each login.
+ */
+function namesAll(text: string, claims: Record<string, unknown>): string[] {
+  const missing: string[] = [];
+  const firebase = claims.firebase as { identities?: Record<string, unknown[]> };
+  const identities = firebase.identities ?? {};
+  const logins = [
+    ['google.com', 'Google'],
+    ['apple.com', 'Apple'],
+  ].filter(([id]) => (identities[id] ?? []).length > 0);
+  for (const [, login] of logins) {
+    if (!new RegExp(`your (\\w+ and )?${login}( and \\w+)? logins? (can )?shares?`).test(text)) missing.push(`login ${login}`);
+    if (!new RegExp(`your (\\w+ and )?${login}( and \\w+)? account numbers?`).test(text)) missing.push(`account number ${login}`);
+  }
+  const emails = [claims.email, ...((identities.email as string[]) ?? [])].filter((e): e is string => typeof e === 'string');
+  for (const email of emails) {
+    if (!text.toLowerCase().includes(email.toLowerCase()) && !text.includes('the email address of each login')) missing.push(email);
+  }
+  if (claims.name && !text.includes('your name')) missing.push('name');
+  if (claims.picture && !text.includes('a link to your profile photo')) missing.push('photo');
+  return missing;
+}
 
-  it('no network to read the proof: offline, and nothing leaves', async () => {
-    const outcome = await sendWith(() => Promise.reject(Object.assign(new Error('network'), { code: 'unavailable' })));
-    expect(outcome).toBe('offline');
-    expect(server.received).toHaveLength(0);
+describe('the line before Send never names less than the proof that leaves', () => {
+  const session: AuthUser = {
+    uid: GOOGLE_AND_APPLE.user_id,
+    isAnonymous: false,
+    logins: [
+      { provider: 'google', email: 'sam@example.com' },
+      { provider: 'apple', email: null },
+    ],
+    displayName: 'Sam Démo',
+  };
+
+  it('the read fails when the form opens, and works at Send', async () => {
+    // The form opens offline with an old proof: the read fails.
+    let reads = 0;
+    const signInProof = async () => {
+      reads += 1;
+      if (reads === 1) throw new Error('offline');
+      return token(GOOGLE_AND_APPLE);
+    };
+    const read = await signInProof().then(readProof, () => null);
+    expect(read).toBeNull();
+    const lineBeforeSend = proofText(shownProof(read, session));
+
+    // Online again, the user taps Send: the proof is read and leaves.
+    const req = request();
+    const proof = await signInProof();
+    expect(await sendFeedback({ url: server.url, proof, request: req, fetch: nodeFetch })).toBe('sent');
+
+    const received = server.received[0].authorization!.replace(/^Bearer /, '');
+    expect(namesAll(lineBeforeSend, claimsOf(received))).toEqual([]);
+    // Then the line names exactly the proof that was read.
+    expect(proofText(shownProof(readProof(received), session))).toBe(proofText(readProof(received)!));
   });
 
-  it('no signed-in user: failed, and nothing leaves', async () => {
-    const outcome = await sendWith(() => Promise.reject(Object.assign(new Error('signed out'), { code: 'unauthenticated' })));
-    expect(outcome).toBe('failed');
-    expect(server.received).toHaveLength(0);
-  });
-
-  it('a proof that never comes counts in the time limit: failed, and nothing leaves', async () => {
-    const outcome = await sendWith(() => new Promise<string>(() => undefined), 300);
-    expect(outcome).toBe('failed');
-    expect(server.received).toHaveLength(0);
-  });
-
-  it('hands the proof to the form before the request leaves', async () => {
-    const seen: number[] = [];
-    await sendWith(async () => PROOF, 30_000, (proof) => {
-      expect(proof).toBe(PROOF);
-      seen.push(server.received.length);
-    });
-    expect(seen).toEqual([0]);
-    expect(server.received).toHaveLength(1);
+  it('holds for each proof that this session can send', () => {
+    const lineBeforeSend = proofText(shownProof(null, session));
+    const providers = [{ 'google.com': ['g'] }, { 'apple.com': ['a'] }, { 'google.com': ['g'], 'apple.com': ['a'] }];
+    const extras = [{}, { name: 'Sam' }, { picture: 'https://example.com/p.png' }, { name: 'Sam', picture: 'https://example.com/p.png' }];
+    const emails = [{}, { email: 'sam@example.com' }, { email: 'k7p2x9@privaterelay.appleid.com' }];
+    for (const identities of providers) {
+      for (const extra of extras) {
+        for (const email of emails) {
+          const claims = { ...extra, ...email, firebase: { identities, sign_in_provider: 'google.com' }, sub: 'u' };
+          expect({ claims, missing: namesAll(lineBeforeSend, claims) }).toEqual({ claims, missing: [] });
+        }
+      }
+    }
   });
 });

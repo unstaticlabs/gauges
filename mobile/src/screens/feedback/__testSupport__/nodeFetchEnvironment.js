@@ -4,7 +4,9 @@
  * which needs the native module. The tests of the feedback request use
  * `nodeFetch` to talk to a real local server, with no mock of the network.
  */
-const ExpoEnvironment = require('jest-expo/src/preset/nativeEnvironment.js');
+// The environment that the preset of jest-expo names, read from the preset
+// itself, so that a new version can move the file.
+const ExpoEnvironment = require(require('jest-expo/jest-preset').testEnvironment);
 
 class NodeFetchEnvironment extends ExpoEnvironment {
   constructor(...args) {

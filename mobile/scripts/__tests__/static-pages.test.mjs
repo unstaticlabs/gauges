@@ -47,3 +47,38 @@ test('each page in public/ is a static page with no HTML comment', () => {
     assert.deepEqual(findComments(text), [], `${name} has an HTML comment`);
   }
 });
+
+/** The text of a page between `start` and the next `end`, with no tags. */
+function part(name, start, end) {
+  const text = readFileSync(join(publicDir, name), 'utf8');
+  const from = text.indexOf(start);
+  assert.ok(from >= 0, `${name} has no "${start}"`);
+  const to = text.indexOf(end, from + start.length);
+  return text.slice(from, to < 0 ? undefined : to).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+}
+
+const HOST = '[HOST NAME AND COUNTRY: TO BE GIVEN BEFORE PUBLICATION]';
+
+test('the pages say where feedback goes, what stays, and keep the mark of the host', () => {
+  // The service of feedback gets technical data too, not only Google.
+  const technical = part('privacy.html', '<td>Technical data</td>', '</tr>');
+  assert.match(technical, /feedback/);
+  assert.ok(technical.includes(HOST), 'the "Technical data" row has no mark of the host');
+
+  // Transfers: the host of the feedback tool and the providers of the AI models.
+  const transfers = part('privacy.html', '<h2>Transfers outside the European Union</h2>', '<h2>');
+  assert.ok(transfers.includes(HOST), 'the transfers have no mark of the host');
+  assert.match(transfers, /AI model/);
+
+  // "In short" no longer says that the app deletes all data.
+  const short = part('privacy.html', '<strong>In short:</strong>', '</p>');
+  assert.match(short, /feedback/i);
+
+  // Delete your account: sent feedback stays.
+  const stays = part('delete-account.html', '<h2>What stays</h2>', '</ul>');
+  assert.match(stays, /feedback that you sent/);
+
+  // Legal notice: the host of the feedback tool, with the mark.
+  const host = part('legal.html', '<h2>Host</h2>', '</ul>');
+  assert.ok(host.includes(HOST), 'the "Host" section has no mark of the host');
+});

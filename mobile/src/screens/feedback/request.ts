@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 
-import { type ProofContents, proofText } from './proof';
+import { type ProofContents, proofText, proofTitle } from './proof';
 
 /**
  * The request of the feedback form. One object, `FeedbackRequest`, gives
@@ -114,6 +114,18 @@ function valuesOf(request: FeedbackRequest): FieldValues {
 }
 
 /**
+ * `true` when the draft gives the same request: the same bytes with the
+ * reference of `request`. An email with spaces around it counts as the
+ * same, because the request leaves the spaces out.
+ */
+export function hasSameContent(draft: FeedbackDraft, request: FeedbackRequest): boolean {
+  const values = valuesOf(request);
+  if (values.app_version === undefined || values.platform === undefined) return false;
+  const context = { appVersion: values.app_version, platform: values.platform };
+  return buildFeedbackRequest(draft, context, request.reference).body === request.body;
+}
+
+/**
  * The list "What leaves your phone", from the request itself: the message
  * and its type, the app, the email if given, the reference, the support
  * code, and the sign-in proof.
@@ -135,6 +147,6 @@ export function leavesYourPhone(request: FeedbackRequest, proof: ProofContents):
       ? { key: 'support_code', fields: ['include_account_id'], text: t.feedback.item.supportCode }
       : { key: 'support_code', fields: [], text: t.feedback.item.noSupportCode },
   );
-  items.push({ key: 'sign_in_proof', fields: [], title: t.feedback.item.proof, text: proofText(proof) });
+  items.push({ key: 'sign_in_proof', fields: [], title: proofTitle(proof), text: proofText(proof) });
   return items;
 }
