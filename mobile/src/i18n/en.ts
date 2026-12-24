@@ -345,6 +345,27 @@ export const en = {
     supportCodeCopied: 'Support code copied. It contains your user ID.',
   },
 
+  /** The screenshot of a feedback message, and its mark-up screen. */
+  screenshot: {
+    add: 'Add a screenshot',
+    addHelp: "Take a screenshot with your phone's buttons first, then add it here.",
+    added: 'Screenshot added',
+    editMarks: 'Edit the marks',
+    preview: 'Your screenshot, with your marks',
+    openError: 'Could not open this image. Try another screenshot.',
+    markUp: 'Mark up',
+    markUpHelp: 'Circle the problem. Hide anything private.',
+    tool: 'Marking tool',
+    draw: 'Draw',
+    hide: 'Hide',
+    canvas: 'Screenshot to mark up',
+    canvasHint: 'Drag to draw, or to hide a part, with the tool you picked',
+    done: 'Done',
+    remove: 'Remove',
+    removeTitle: 'Remove the screenshot?',
+    removeMessage: 'Your marks are removed too. You can add another screenshot.',
+  },
+
   /** The links to the static pages of the website, in Settings and on the start screen. */
   links: {
     privacy: 'Privacy policy',

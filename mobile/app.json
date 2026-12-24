@@ -111,6 +111,14 @@
           "barcodeScannerEnabled": true
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false,
+          "cameraPermission": "Gauges uses the camera to scan the QR code of a shared label.",
+          "microphonePermission": false
+        }
+      ],
       "@react-native-google-signin/google-signin",
       "expo-apple-authentication",
       [
