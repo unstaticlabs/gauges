@@ -25,6 +25,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { bundleHasFeedbackUrl, feedbackOrigin as readFeedbackOrigin } from './feedback-origin.mjs';
 import { findComments, isStaticPage } from './static-pages.mjs';
 
 const EMULATOR_VAR = 'EXPO_PUBLIC_FIREBASE_EMULATOR_HOST';
@@ -119,19 +120,13 @@ if (!/^[a-z0-9.-]+$/.test(authDomain)) fail(`EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN "$
 // The feedback endpoint is optional. When it is set, the website must use
 // https for it, and the browser must be allowed to reach its origin.
 const FEEDBACK_VAR = 'EXPO_PUBLIC_FEEDBACK_URL';
-const feedbackUrl = (process.env[FEEDBACK_VAR] || env[FEEDBACK_VAR] || '').trim();
+const feedbackRaw = process.env[FEEDBACK_VAR] || env[FEEDBACK_VAR] || '';
+const feedbackUrl = feedbackRaw.trim();
 let feedbackOrigin = '';
 if (feedbackUrl) {
-  let parsed;
-  try {
-    parsed = new URL(feedbackUrl);
-  } catch {
-    fail(`${FEEDBACK_VAR} "${feedbackUrl}" is not an address.`);
-  }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
-    fail(`${FEEDBACK_VAR} must be an https address with no user name or password.`);
-  }
-  feedbackOrigin = parsed.origin;
+  const checked = readFeedbackOrigin(feedbackUrl);
+  if (checked.error) fail(`${FEEDBACK_VAR} ${checked.error}`);
+  feedbackOrigin = checked.origin;
 }
 
 // The Hosting config with the auth domain and the feedback origin of this deployment.
@@ -207,7 +202,7 @@ for (const [name, value] of [
     problems.push(`The bundle does not contain the ${name} of .env.local. Expo did not read the config.`);
   }
 }
-if (feedbackUrl && !bundle.includes(feedbackOrigin)) {
+if (feedbackUrl && !bundleHasFeedbackUrl(bundle, feedbackRaw)) {
   problems.push(`The bundle does not contain the feedback address of ${FEEDBACK_VAR}. Expo did not read the config.`);
 }
 if (problems.length === 0) {
