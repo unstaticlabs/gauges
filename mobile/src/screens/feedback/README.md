@@ -4,17 +4,20 @@ This folder holds the screenshot that a user can add to a feedback message:
 the pick, the mark-up screen, and the merge of the marks into a new image.
 No screen of the app shows it yet. In a development build, the route
 `/dev/markup` shows it alone (`MarkupPreview.tsx`). A release build sends
-that route to the home screen.
+that route to the home screen, and its bundle does not contain the preview.
 
 | File | What it holds |
 |---|---|
 | `markup.ts` | The marks: pure functions, no React. A mark keeps its points as fractions of the image, so it stays on the same place at any screen size. |
 | `imageSize.ts` | The size of the file: 1,600 pixels at most on the long side, the ratio kept, never larger than the source, and 1,000,000 bytes at most. Pure functions. |
+| `mergeGuards.ts` | The guards of the phone merge: one merge at a time, a time limit, the exact size of the snapshot. Pure functions. |
+| `pickedCopy.ts` | The pure test of the path of the copy that the picker writes, so that the app never deletes another file. |
 | `pickImage.ts` | Opens the photo picker of the system, or the file dialog of the browser. |
+| `discardImage.ts`, `discardImage.web.ts` | Deletes the copy of the picked image (phone), or frees its temporary address (web). |
 | `MarkLayer.tsx` | Draws the marks over the image, with `react-native-svg`. |
 | `MarkupCanvas.tsx` | The image to mark up, and the touch layer that draws. |
 | `MarkupScreen.tsx` | The mark-up screen: "Draw", "Hide", "Undo", "Remove", and "Done". |
-| `ScreenshotField.tsx` | "Add a screenshot", then the preview, "Edit the marks", and "Remove". |
+| `ScreenshotField.tsx` | "Add a screenshot", then the preview, "Edit the marks", and "Remove". It also exports `discardScreenshot`. |
 | `mergeImage.tsx` | The merge on the phone: a view off the screen, and a snapshot with `react-native-view-shot`. |
 | `mergeImage.web.tsx` | The merge on the web: a canvas in memory. |
 
@@ -29,18 +32,48 @@ that route to the home screen.
   - iOS: with no editing, the picker is the system picker (`PHPicker`),
     which needs no permission. The plugin entry of `expo-image-picker` in
     `app.json` sets `photosPermission: false`, so the app has no
-    `NSPhotoLibraryUsageDescription` and cannot ask.
+    `NSPhotoLibraryUsageDescription` and cannot ask. The entry does not set
+    `cameraPermission`: the camera text stays the one of the QR scanner
+    (the `expo-camera` entry).
   - Web: the browser opens its file dialog, for images only.
 - The marks stay apart from the image until the merge. "Undo" removes the
   last mark only. "Remove" asks first, then removes the image and all its
-  marks.
+  marks. "Done" and the back button of Android keep the mark that is still
+  under the finger (`finishMarkup`).
 - The merge draws a new image: the picked image, then the marks in the
-  order of the user. A mask is opaque black, and it grows to whole pixels,
-  so nothing under it is in the file. The file is a new JPEG: it has none of
-  the metadata of the picked file (no date, no device, no location). The
-  web adds only the standard sRGB color profile.
+  order of the user. A mask is opaque black. In the file, it covers each
+  pixel that it touches, even in part, and 2 more pixels on each side
+  (`MASK_MARGIN`): the image is reduced before the mask is drawn, and the
+  margin covers the blend of the reduction at the edge of the mask. The
+  file is a new JPEG: it has none of the metadata of the picked file (no
+  date, no device, no location). The web adds only the standard sRGB color
+  profile. On iOS, the file can hold a small technical block (the size and
+  the orientation of the image); what counts is that it has no date, no
+  device, and no location.
 - If the file is larger than 1,000,000 bytes, the merge tries a lower
   quality, then a smaller size (`ENCODE_STEPS`).
+- The phone merge fails clearly rather than give a doubtful file: a second
+  merge while one runs is refused; a snapshot takes the view of its own
+  try only; a merge fails when its screen closes, after 15 seconds with no
+  snapshot, or when the snapshot is not exactly the size asked for.
+
+## The copy of the picked image
+
+On iOS and Android, the photo picker copies the picked image, whole and
+not masked, with its metadata, into the folder `ImagePicker` of the cache
+of the app. The app deletes that copy with `discardPickedImage`:
+
+- when the user removes the screenshot ("Remove" in the field or on the
+  mark-up screen), or when a new image takes its place;
+- when the picked file cannot be opened;
+- when the feedback form closes, and after the message is sent: the form
+  calls `discardScreenshot` (the development preview calls it when the page
+  closes).
+
+It deletes only a file inside `<cache>/ImagePicker/` (`isPickerCopy`). On
+the web, the browser gives the picked file a temporary address (`blob:`);
+the same function frees it. The merged file stays in memory: it is never
+written to the device.
 
 ## Check the produced file
 
@@ -49,12 +82,16 @@ a browser or a phone. To check a produced file:
 
 1. Start the emulator and the app (see `mobile/README.md`), sign in, and
    open `/dev/markup`.
-2. Add a demo image that has metadata and a part to hide. For example, add
-   a date, a device, and a location to a demo image with
-   `exiftool -DateTimeOriginal='2026:01:01 10:00:00' -Make=Demo -Model=Demo -GPSLatitude=41.38 -GPSLatitudeRef=N -GPSLongitude=2.17 -GPSLongitudeRef=E demo.jpg`,
-   and draw a block of pure green (`#00FF00`) on it.
-3. Draw a line, hide the green block, and press "Check the merge". The page
-   shows the size in pixels and in bytes.
+2. Make demo images:
+   - A screenshot with a block of a color that is nowhere else in the image,
+     for example pure cyan (`#00FFFF`), and metadata: for example
+     `exiftool -DateTimeOriginal='2026:01:01 10:00:00' -Make=Demo -Model=Demo -GPSLatitude=41.38 -GPSLatitudeRef=N -GPSLongitude=2.17 -GPSLongitudeRef=E demo.jpg`.
+   - A photo stored on its side, with `exiftool -Orientation#=6`, so that
+     it shows upright only when the orientation is applied.
+   - A large photo full of detail, to test the 1,000,000-byte limit.
+3. Draw a line, hide the colored block with a mask that stops exactly at
+   its edges, and press "Check the merge". The page shows the size in
+   pixels and in bytes.
 4. Get the file:
    - Web: save the merged image from the page.
    - Phone: the development build prints the file to the Metro log, on one
@@ -66,6 +103,11 @@ a browser or a phone. To check a produced file:
      GPS tag. (On the web, the `ICC` tags belong to the sRGB color profile,
      not to the photo.)
    - The long side is 1,600 pixels or less, the ratio is the ratio of the
-     source, and the file has 1,000,000 bytes or less.
-   - No pixel of the green block is in the file, and the masked area is
-     black.
+     image as shown (upright for the photo on its side), and the file has
+     1,000,000 bytes or less.
+   - The whole block is black, and no pixel of the file leans to the color
+     of the block. Search with a tolerance, not for the exact color: JPEG
+     changes colors a little. For cyan, `min(G, B) - R` above 48 is a
+     trace of the block.
+   - The mask is where it was drawn: on the photo on its side, over the
+     block, not elsewhere.

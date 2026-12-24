@@ -1,7 +1,9 @@
 import {
   EMPTY_MARKUP,
   endMark,
+  finishMarkup,
   fitContain,
+  MASK_MARGIN,
   maskRect,
   MIN_MASK_SIDE,
   moveMark,
@@ -84,7 +86,9 @@ describe('positions', () => {
       { kind: 'pen', points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
     ];
     const pixels = toPixelMarks(marks, { width: 739, height: 1600 });
-    expect(pixels[0]).toEqual({ kind: 'mask', x: 184, y: 800, width: 186, height: 400 });
+    // 184.75..369.5 × 800..1200, grown to whole pixels, then by the margin of 2 pixels on each side.
+    expect(MASK_MARGIN).toBe(2);
+    expect(pixels[0]).toEqual({ kind: 'mask', x: 182, y: 798, width: 190, height: 404 });
     expect(pixels[1]).toEqual({
       kind: 'pen',
       points: [{ x: 0, y: 0 }, { x: 739, y: 1600 }],
@@ -93,9 +97,15 @@ describe('positions', () => {
   });
 
   it('covers every pixel that a mask touches, even in part', () => {
-    // 0.105 × 333 = 34.97 and 0.199 × 333 = 66.27: the mask covers pixels 34 to 66, also the parts of 34 and 66.
+    // 0.105 × 333 = 34.97 and 0.199 × 333 = 66.27: the mask covers pixels 34 to 66, also the parts of 34 and
+    // 66, and then 2 more pixels on each side (32 to 68), against the blend of the reduction at its edge.
     const [mask] = toPixelMarks([{ kind: 'mask', from: { x: 0.199, y: 0.199 }, to: { x: 0.105, y: 0.105 } }], { width: 333, height: 333 });
-    expect(mask).toEqual({ kind: 'mask', x: 34, y: 34, width: 33, height: 33 });
+    expect(mask).toEqual({ kind: 'mask', x: 32, y: 32, width: 37, height: 37 });
+  });
+
+  it('keeps the margin of a mask inside the image', () => {
+    const [mask] = toPixelMarks([{ kind: 'mask', from: { x: 0, y: 0.999 }, to: { x: 0.5, y: 1 } }], { width: 100, height: 1000 });
+    expect(mask).toEqual({ kind: 'mask', x: 0, y: 997, width: 52, height: 3 });
   });
 
   it('draws the pen with the same width on the image, whatever its size', () => {
@@ -159,10 +169,6 @@ describe('marks', () => {
     expect(undoMark(state)).toBe(state);
   });
 
-  it('removes all marks with the empty state', () => {
-    expect(EMPTY_MARKUP).toEqual({ marks: [], draft: null });
-  });
-
   it('ignores a move or an end with no mark started', () => {
     expect(moveMark(EMPTY_MARKUP, { x: 0.2, y: 0.2 })).toBe(EMPTY_MARKUP);
     expect(endMark(EMPTY_MARKUP)).toBe(EMPTY_MARKUP);
@@ -185,5 +191,19 @@ describe('marks', () => {
       expect(rect.width).toBeCloseTo(expected.width, 9);
       expect(rect.height).toBeCloseTo(expected.height, 9);
     }
+  });
+
+  it('keeps the mark under the finger when the screen closes', () => {
+    const pen = endMark(startMark(EMPTY_MARKUP, 'pen', { x: 0.1, y: 0.1 }));
+    // A mask is still under the finger when the user presses "Done" or the back button.
+    const open = moveMark(startMark(pen, 'mask', { x: 0.2, y: 0.2 }), { x: 0.7, y: 0.5 });
+    expect(finishMarkup(open)).toEqual([
+      ...pen.marks,
+      { kind: 'mask', from: { x: 0.2, y: 0.2 }, to: { x: 0.7, y: 0.5 } },
+    ]);
+    // With nothing under the finger, the marks stay as they are.
+    expect(finishMarkup(pen)).toEqual(pen.marks);
+    // A slip too small to hide anything is still dropped.
+    expect(finishMarkup(startMark(pen, 'mask', { x: 0.3, y: 0.3 }))).toEqual(pen.marks);
   });
 });

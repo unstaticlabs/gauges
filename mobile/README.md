@@ -161,9 +161,11 @@ picker of the system on iOS and Android, and the file dialog of the browser
 on the web. The app gets the picked image only. It never asks for access to
 the photo library: the plugin entry in `app.json` sets
 `photosPermission: false` (no photo library text on iOS) and
-`microphonePermission: false`, and keeps the camera text of the QR
+`microphonePermission: false`. The camera text stays the one of the QR
 scanner. On Android, the picker adds no permission that `blockedPermissions`
-does not already remove. The merge of the marks uses
+does not already remove. The picker copies the picked image into the cache
+of the app; the app deletes that copy with `expo-file-system` when the
+screenshot leaves the form. The merge of the marks uses
 `react-native-view-shot` on the phone and a canvas on the web. No screen
 shows the screenshot yet; see `src/screens/feedback/README.md`.
 

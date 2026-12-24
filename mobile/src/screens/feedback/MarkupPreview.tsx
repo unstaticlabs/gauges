@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Platform, ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/ui/components';
@@ -7,7 +7,7 @@ import { useTheme } from '@/ui/theme';
 import type { EncodedImage } from './imageSize';
 import type { ScreenshotDraft } from './markup';
 import { useImageMerger } from './mergeImage';
-import { ScreenshotField } from './ScreenshotField';
+import { discardScreenshot, ScreenshotField } from './ScreenshotField';
 
 /**
  * Development only: the screenshot field alone, and a check of the merge.
@@ -22,6 +22,12 @@ export function MarkupPreview() {
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const merger = useImageMerger();
+  // Leaving the page deletes the copy of the picked image, as the form will.
+  const latest = useRef(draft);
+  useEffect(() => {
+    latest.current = draft;
+  }, [draft]);
+  useEffect(() => () => void discardScreenshot(latest.current), []);
 
   const check = async () => {
     if (!draft) return;

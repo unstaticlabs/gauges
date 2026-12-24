@@ -1,6 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'react-native';
 
+import { discardPickedImage } from './discardImage';
 import type { Size } from './markup';
 
 /** The image that the user picked, with its size as the app shows it. */
@@ -42,7 +43,13 @@ export async function pickImage(): Promise<PickedImage | null> {
   });
   if (result.canceled || result.assets.length === 0) return null;
   const [asset] = result.assets;
-  if (asset.type && asset.type !== 'image') throw new Error('Not an image');
-  const size = await measureImage(asset.uri);
-  return { uri: asset.uri, ...size };
+  try {
+    if (asset.type && asset.type !== 'image') throw new Error('Not an image');
+    const size = await measureImage(asset.uri);
+    return { uri: asset.uri, ...size };
+  } catch (error) {
+    // The image cannot be used: its copy must not stay on the device.
+    await discardPickedImage(asset);
+    throw error;
+  }
 }

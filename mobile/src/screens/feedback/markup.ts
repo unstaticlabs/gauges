@@ -49,6 +49,13 @@ const PEN_WIDTH = 0.012;
 /** A mask narrower than this fraction of the image, on either side, is a slip and is dropped. */
 export const MIN_MASK_SIDE = 0.01;
 
+/**
+ * The margin of a mask in the produced file, in pixels on each side. The
+ * image is reduced before the mask is drawn, so the pixel next to the mask
+ * can blend in a little of what is under it. The margin covers that blend.
+ */
+export const MASK_MARGIN = 2;
+
 /** A pen point closer than this to the last point adds nothing. */
 const MIN_PEN_STEP = 0.002;
 
@@ -115,6 +122,15 @@ export function endMark(state: MarkupState): MarkupState {
   return { marks: [...state.marks, draft], draft: null };
 }
 
+/**
+ * The marks to keep when the screen closes, by "Done" or by the back
+ * button: the mark under the finger counts as if the finger had lifted, so
+ * a mask that the user sees is never lost.
+ */
+export function finishMarkup(state: MarkupState): Mark[] {
+  return endMark(state).marks;
+}
+
 /** "Undo": removes the last mark only. */
 export function undoMark(state: MarkupState): MarkupState {
   if (state.marks.length === 0) return state;
@@ -128,8 +144,9 @@ export type PixelMark =
 
 /**
  * The marks in the pixels of an image of `size`. A mask grows to whole
- * pixels, so that it covers each pixel that it touches, even in part:
- * nothing under it can show in the file.
+ * pixels, so that it covers each pixel that it touches, even in part, and
+ * then by `MASK_MARGIN` on each side, inside the image: nothing under it
+ * can show in the file.
  */
 export function toPixelMarks(marks: readonly Mark[], size: Size): PixelMark[] {
   const width = penWidth(size);
@@ -138,10 +155,10 @@ export function toPixelMarks(marks: readonly Mark[], size: Size): PixelMark[] {
       return { kind: 'pen', points: mark.points.map((p) => ({ x: p.x * size.width, y: p.y * size.height })), width };
     }
     const rect = maskRect(mark);
-    const left = Math.floor(rect.x * size.width);
-    const top = Math.floor(rect.y * size.height);
-    const right = Math.ceil((rect.x + rect.width) * size.width);
-    const bottom = Math.ceil((rect.y + rect.height) * size.height);
+    const left = Math.max(0, Math.floor(rect.x * size.width) - MASK_MARGIN);
+    const top = Math.max(0, Math.floor(rect.y * size.height) - MASK_MARGIN);
+    const right = Math.min(size.width, Math.ceil((rect.x + rect.width) * size.width) + MASK_MARGIN);
+    const bottom = Math.min(size.height, Math.ceil((rect.y + rect.height) * size.height) + MASK_MARGIN);
     return { kind: 'mask', x: left, y: top, width: right - left, height: bottom - top };
   });
 }

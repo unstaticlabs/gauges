@@ -104,4 +104,18 @@ describe('encodeWithinLimit', () => {
     const { encode } = fakeEncoder(20);
     await expect(encodeWithinLimit(SOURCE, encode)).rejects.toBeInstanceOf(ImageTooLargeError);
   });
+
+  it('keeps a file of exactly 1,000,000 bytes, and refuses one byte more at every try', async () => {
+    const exactly = async () => ({ base64: Buffer.alloc(1_000_000).toString('base64') });
+    const out = await encodeWithinLimit(SOURCE, exactly);
+    expect(out.bytes).toBe(1_000_000);
+
+    let tries = 0;
+    const oneMore = async () => {
+      tries += 1;
+      return { base64: Buffer.alloc(1_000_001).toString('base64') };
+    };
+    await expect(encodeWithinLimit(SOURCE, oneMore)).rejects.toBeInstanceOf(ImageTooLargeError);
+    expect(tries).toBe(ENCODE_STEPS.length);
+  });
 });

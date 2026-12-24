@@ -5,6 +5,7 @@ import { t } from '@/i18n';
 import { Button } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 
+import { discardPickedImage } from './discardImage';
 import { MarkLayer } from './MarkLayer';
 import { confirmRemove, MarkupScreen } from './MarkupScreen';
 import { fitContain, type ScreenshotDraft } from './markup';
@@ -18,6 +19,15 @@ export interface ScreenshotFieldProps {
 const PREVIEW_HEIGHT = 160;
 
 /**
+ * Deletes what the device keeps of a screenshot: the copy of the picked
+ * image (see `discardImage.ts`). The form calls it when it closes and after
+ * the message is sent; the field calls it on "Remove".
+ */
+export function discardScreenshot(draft: ScreenshotDraft | null | undefined): Promise<boolean> {
+  return discardPickedImage(draft?.image);
+}
+
+/**
  * The screenshot of a feedback message. With none, "Add a screenshot" opens
  * the photo picker; the mark-up screen opens on the picked image. With one,
  * a preview with its marks, "Edit the marks", and "Remove". Nothing is
@@ -29,12 +39,18 @@ export function ScreenshotField({ value, onChange }: ScreenshotFieldProps) {
   const [error, setError] = useState(false);
   const [previewWidth, setPreviewWidth] = useState(0);
 
+  // The image leaves the form: its copy leaves the device.
+  const replace = (next: ScreenshotDraft | null) => {
+    if (value && value.image.uri !== next?.image.uri) void discardScreenshot(value);
+    onChange(next);
+  };
+
   const add = async () => {
     setError(false);
     try {
       const image = await pickImage();
       if (!image) return;
-      onChange({ image, marks: [] });
+      replace({ image, marks: [] });
       setEditing(true);
     } catch {
       setError(true);
@@ -43,7 +59,7 @@ export function ScreenshotField({ value, onChange }: ScreenshotFieldProps) {
 
   const remove = () => {
     setEditing(false);
-    onChange(null);
+    replace(null);
   };
 
   if (!value) {
