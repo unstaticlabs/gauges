@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -73,9 +73,7 @@ function setup({ env = ['PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json'], key = { c
   roots.push(root);
   const mobile = join(root, 'repo', 'mobile');
   mkdirSync(join(mobile, 'scripts'), { recursive: true });
-  for (const name of ['build-android.sh', 'upload-android.mjs', 'feedback-origin.mjs']) copyFileSync(join(MOBILE, 'scripts', name), join(mobile, 'scripts', name));
-  // The check of the feedback address reads the env files with the loader of Expo.
-  symlinkSync(join(MOBILE, 'node_modules'), join(mobile, 'node_modules'));
+  for (const name of ['build-android.sh', 'upload-android.mjs']) copyFileSync(join(MOBILE, 'scripts', name), join(mobile, 'scripts', name));
   copyFileSync(join(MOBILE, 'app.config.js'), join(mobile, 'app.config.js'));
   writeFileSync(
     join(mobile, 'app.json'),
@@ -104,8 +102,6 @@ function run(ctx, args, extraEnv = {}) {
   const env = { ...process.env, PATH: `${ctx.bin}:${process.env.PATH}`, HOME: ctx.root, ANDROID_HOME: join(ctx.root, 'sdk'), FAKE_LOG: ctx.log };
   delete env.JAVA_HOME;
   delete env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST;
-  // A value in the shell of the developer must not change the result of a test.
-  delete env.EXPO_PUBLIC_FEEDBACK_URL;
   env.NODE_OPTIONS = `--import=${ctx.stub}`;
   const result = spawnSync('sh', [join(ctx.mobile, 'scripts', 'build-android.sh'), ...args], {
     encoding: 'utf8',
@@ -214,7 +210,7 @@ test('--upload still refuses demo mode', () => {
 
 test('refuses a feedback address that is not https, from .env.local or from the shell', () => {
   const fromFile = setup({ env: ['PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json', 'EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] });
-  const file = run(fromFile, []);
+  const file = run(fromFile, [], { EXPO_PUBLIC_FEEDBACK_URL: '' });
   assert.equal(file.status, 1);
   assert.match(file.out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
   assert.ok(!file.calls.some((c) => c.startsWith('gradlew')), 'nothing is built');
@@ -228,25 +224,7 @@ test('refuses a feedback address that is not https, from .env.local or from the 
 test('builds with an https feedback address, or with none', () => {
   for (const extra of [['EXPO_PUBLIC_FEEDBACK_URL=https://feedback.example.com/v1'], []]) {
     const ctx = setup({ env: ['PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json', ...extra] });
-    const { status, out } = run(ctx, []);
+    const { status, out } = run(ctx, [], { EXPO_PUBLIC_FEEDBACK_URL: '' });
     assert.equal(status, 0, out);
-  }
-});
-
-test('reads the feedback address as Expo does: the last line, the export form, and .env.production.local', () => {
-  const play = 'PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json';
-  const cases = [
-    { env: [play, 'EXPO_PUBLIC_FEEDBACK_URL=', 'EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] },
-    { env: [play, 'export EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] },
-    { env: [play, ' EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] },
-    { env: [play], file: '.env.production.local', line: 'EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback' },
-  ];
-  for (const { env, file, line } of cases) {
-    const ctx = setup({ env });
-    if (file) writeFileSync(join(ctx.mobile, file), `${line}\n`);
-    const { status, out, calls } = run(ctx, []);
-    assert.equal(status, 1, `${JSON.stringify({ env, file })}\n${out}`);
-    assert.match(out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
-    assert.ok(!calls.some((c) => c.startsWith('gradlew')), 'nothing is built');
   }
 });

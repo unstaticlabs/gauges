@@ -62,34 +62,20 @@ export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
  */
 export const WEBSITE_URL = process.env.EXPO_PUBLIC_WEBSITE_URL || 'https://gauges.example.com';
 
-// React Native and Metro define `__DEV__`. Node.js (the tests of backend/)
-// does not: there, this reads as a release build.
-declare const __DEV__: boolean | undefined;
-const IS_DEVELOPMENT_BUILD = typeof __DEV__ !== 'undefined' && __DEV__ === true;
-
-/** An http address is allowed only to this computer, in a development build. */
+/** An http address is allowed only to this computer, for local tests. */
 function isLoopback(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(hostname);
-}
-
-export interface FeedbackUrlOptions {
-  /**
-   * Allows plain http to this computer, for tests with the example service
-   * (`scripts/feedback-server.ts`). The default is `true` in a development
-   * build only (`__DEV__` is true), so a release build never sends the sign-in proof
-   * over http, whatever its env files say.
-   */
-  allowLocalHttp?: boolean;
 }
 
 /**
  * Reads the address of the feedback endpoint. It gives `null` when the
  * value is empty or not safe to use: then Settings shows no "Help and
  * feedback" section. The address must use https, because the request
- * carries the sign-in proof. A development build also takes plain http to
- * this computer. An address with a user name or a password is refused.
+ * carries the sign-in proof. Plain http is allowed only to this computer,
+ * for tests with the example service (`scripts/feedback-server.ts`). An
+ * address with a user name or a password is refused.
  */
-export function feedbackUrl(raw: string | undefined, { allowLocalHttp = IS_DEVELOPMENT_BUILD }: FeedbackUrlOptions = {}): string | null {
+export function feedbackUrl(raw: string | undefined): string | null {
   const value = raw?.trim();
   if (!value) return null;
   let url: URL;
@@ -99,8 +85,7 @@ export function feedbackUrl(raw: string | undefined, { allowLocalHttp = IS_DEVEL
     return null;
   }
   if (url.username || url.password) return null;
-  if (url.protocol === 'https:') return url.href;
-  if (allowLocalHttp && url.protocol === 'http:' && isLoopback(url.hostname)) return url.href;
+  if (url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback(url.hostname))) return url.href;
   return null;
 }
 
