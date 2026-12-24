@@ -360,7 +360,7 @@ export const en = {
     time: 'Time',
     timeLabel: 'Time of the daily reminder',
     next: (when: string, names: string) => `Next: ${when} — ${names}`,
-    nonePlanned: (days: number) => `No reminder planned: nothing turns red in the next ${days} days.`,
+    nonePlanned: 'No reminder planned: no gauge turns red.',
     today: (time: string) => `today at ${time}`,
     tomorrow: (time: string) => `tomorrow at ${time}`,
     onDay: (day: string, time: string) => `${day} at ${time}`,

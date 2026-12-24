@@ -2,7 +2,6 @@ import Constants from 'expo-constants';
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { dateLocale, formatReminderWhen, reminderNames, t } from '@/i18n';
-import { REMINDER_DAYS } from '@/reminders';
 import { useNow, useReminders } from '@/state';
 import { Button, SwitchRow, TimeField } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
@@ -102,7 +101,7 @@ export function RemindersSection() {
             <Text style={[typography.callout, { color: colors.textMuted }]} testID="reminders-next">
               {next
                 ? t.reminders.next(formatReminderWhen(next.at, now, t, dateLocale), reminderNames(next.gaugeNames, t))
-                : t.reminders.nonePlanned(REMINDER_DAYS)}
+                : t.reminders.nonePlanned}
             </Text>
           ) : null}
         </>

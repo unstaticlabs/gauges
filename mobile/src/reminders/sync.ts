@@ -3,15 +3,26 @@ import type { Strings } from '../i18n/en';
 import { reminderContent } from '../i18n/reminders';
 import { REMINDER_ID_PREFIX, type ReminderScheduler, type ScheduledReminder } from './types';
 
-/** The sync plans this many days ahead. */
+/** The sync plans a reminder for each of this many days ahead. */
 export const REMINDER_DAYS = 14;
 
 /**
  * The most reminders that the app keeps pending. iOS keeps 64 pending
- * notifications for each app and drops the rest. The plan has one
- * reminder a day at most, so this limit is far below it.
+ * notifications for each app and drops the rest, and Android permits far
+ * more (500 alarms). The places after the daily reminders go to the first
+ * red day of each gauge that turns red later.
  */
-export const MAX_PENDING = REMINDER_DAYS;
+export const MAX_PENDING = 60;
+
+/** Gives the reminders to keep pending: the daily ones, then the later ones. */
+export function planPending(input: {
+  gauges: readonly Gauge[];
+  userId: string;
+  now: number;
+  timeOfDay: TimeOfDay;
+}): PlannedReminder[] {
+  return planReminders({ ...input, days: REMINDER_DAYS, later: MAX_PENDING - REMINDER_DAYS }).slice(0, MAX_PENDING);
+}
 
 /** The wait after the last change before a sync starts. */
 export const SYNC_DEBOUNCE_MS = 800;
@@ -57,9 +68,9 @@ export function desiredReminders(
   strings: Strings,
 ): ScheduledReminder[] {
   if (input.userId === null || input.gauges === null) return [];
-  return planReminders({ gauges: input.gauges, userId: input.userId, now, timeOfDay: input.timeOfDay, days: REMINDER_DAYS })
-    .slice(0, MAX_PENDING)
-    .map((planned) => toScheduled(planned, strings));
+  return planPending({ gauges: input.gauges, userId: input.userId, now, timeOfDay: input.timeOfDay }).map((planned) =>
+    toScheduled(planned, strings),
+  );
 }
 
 /**
