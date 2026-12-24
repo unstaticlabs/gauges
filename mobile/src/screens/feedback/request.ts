@@ -1,5 +1,7 @@
 import { t } from '@/i18n';
 
+import { type ProofContents, proofText } from './proof';
+
 /**
  * The request of the feedback form. One object, `FeedbackRequest`, gives
  * both the bytes that the app sends and the list "What leaves your phone",
@@ -14,6 +16,8 @@ export type FeedbackPlatform = 'ios' | 'android' | 'web';
 
 export const FEEDBACK_KINDS: readonly FeedbackKind[] = ['problem', 'idea', 'other'];
 export const MESSAGE_MAX_LENGTH = 4000;
+/** From this length on, the form shows how many characters are left. */
+export const MESSAGE_WARN_AT = 3800;
 export const EMAIL_MAX_LENGTH = 254;
 
 /** What the user typed and chose in the form. */
@@ -50,9 +54,17 @@ export interface FeedbackRequest {
   body: string;
 }
 
-/** One line of "What leaves your phone". */
+export type FieldKey = FeedbackField['key'];
+
+/**
+ * One line of "What leaves your phone". `fields` are the fields of the body
+ * that the line names. The line of the support code names no field when the
+ * user removed it, and the sign-in proof goes in a header, not in the body.
+ */
 export interface LeavingItem {
-  key: FeedbackField['key'] | 'sign_in_proof';
+  key: 'message' | 'app' | 'email' | 'reference' | 'support_code' | 'sign_in_proof';
+  fields: FieldKey[];
+  title?: string;
   text: string;
 }
 
@@ -61,11 +73,17 @@ export const emptyDraft = (): FeedbackDraft => ({ kind: 'problem', message: '', 
 /** The message counts for Send only when it has a character that is not a space. */
 export const hasMessage = (draft: FeedbackDraft) => draft.message.trim().length > 0;
 
-/** `true` when the draft has a message and stays within the limits. */
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** `true` when the email is empty, or looks like an address and is not too long. */
+export function isEmailValid(email: string): boolean {
+  const value = email.trim();
+  return value === '' || (value.length <= EMAIL_MAX_LENGTH && EMAIL_SHAPE.test(value));
+}
+
+/** `true` when the draft has a message, a valid email or none, and stays within the limits. */
 export function isSendable(draft: FeedbackDraft): boolean {
-  return (
-    hasMessage(draft) && draft.message.length <= MESSAGE_MAX_LENGTH && draft.email.trim().length <= EMAIL_MAX_LENGTH
-  );
+  return hasMessage(draft) && draft.message.length <= MESSAGE_MAX_LENGTH && isEmailValid(draft.email);
 }
 
 /**
@@ -88,29 +106,35 @@ export function buildFeedbackRequest(draft: FeedbackDraft, context: FeedbackCont
   return { reference, fields, body };
 }
 
-/**
- * The list "What leaves your phone": one line for each field of the body,
- * in the same order, then the sign-in proof, which goes in a header.
- */
-export function leavesYourPhone(request: FeedbackRequest): LeavingItem[] {
-  const items = request.fields.map((field): LeavingItem => {
-    switch (field.key) {
-      case 'reference':
-        return { key: field.key, text: t.feedback.item.reference };
-      case 'kind':
-        return { key: field.key, text: t.feedback.item.kind(t.feedback.kinds[field.value]) };
-      case 'message':
-        return { key: field.key, text: t.feedback.item.message };
-      case 'app_version':
-        return { key: field.key, text: t.feedback.item.appVersion(field.value) };
-      case 'platform':
-        return { key: field.key, text: t.feedback.item.platform(t.feedback.platforms[field.value]) };
-      case 'email':
-        return { key: field.key, text: t.feedback.item.email(field.value) };
-      case 'include_account_id':
-        return { key: field.key, text: t.feedback.item.supportCode };
-    }
-  });
-  return [...items, { key: 'sign_in_proof', text: t.feedback.item.signInProof }];
+/** The values of the fields of a request, by key. */
+type FieldValues = { [K in FieldKey]?: Extract<FeedbackField, { key: K }>['value'] };
+
+function valuesOf(request: FeedbackRequest): FieldValues {
+  return Object.fromEntries(request.fields.map((field) => [field.key, field.value])) as FieldValues;
 }
 
+/**
+ * The list "What leaves your phone", from the request itself: the message
+ * and its type, the app, the email if given, the reference, the support
+ * code, and the sign-in proof.
+ */
+export function leavesYourPhone(request: FeedbackRequest, proof: ProofContents): LeavingItem[] {
+  const values = valuesOf(request);
+  const items: LeavingItem[] = [
+    { key: 'message', fields: ['message', 'kind'], text: t.feedback.item.message },
+    {
+      key: 'app',
+      fields: ['app_version', 'platform'],
+      text: t.feedback.item.app(values.app_version ?? '', t.feedback.platforms[values.platform ?? 'web']),
+    },
+  ];
+  if (values.email !== undefined) items.push({ key: 'email', fields: ['email'], text: t.feedback.item.email(values.email) });
+  items.push({ key: 'reference', fields: ['reference'], text: t.feedback.item.reference });
+  items.push(
+    values.include_account_id
+      ? { key: 'support_code', fields: ['include_account_id'], text: t.feedback.item.supportCode }
+      : { key: 'support_code', fields: [], text: t.feedback.item.noSupportCode },
+  );
+  items.push({ key: 'sign_in_proof', fields: [], title: t.feedback.item.proof, text: proofText(proof) });
+  return items;
+}

@@ -22,13 +22,15 @@ export interface FormState {
   status: FormStatus;
   /** The reference of the message that the endpoint confirmed, after "Sent". */
   sentReference: string | null;
+  /** The email that the sent message carried, or `null`. */
+  sentEmail: string | null;
 }
 
 /** Makes a new random reference. The form passes `randomUUID` of `expo-crypto`. */
 export type NewReference = () => string;
 
 export function openForm(newReference: NewReference): FormState {
-  return { draft: emptyDraft(), reference: newReference(), prepared: null, status: 'editing', sentReference: null };
+  return { draft: emptyDraft(), reference: newReference(), prepared: null, status: 'editing', sentReference: null, sentEmail: null };
 }
 
 const sameDraft = (a: FeedbackDraft, b: FeedbackDraft) =>
@@ -43,7 +45,7 @@ export function editDraft(state: FormState, patch: Partial<FeedbackDraft>, newRe
   if (state.status === 'sending') return state;
   const draft = { ...state.draft, ...patch };
   if (sameDraft(draft, state.draft)) return state;
-  return { draft, reference: newReference(), prepared: null, status: 'editing', sentReference: null };
+  return { draft, reference: newReference(), prepared: null, status: 'editing', sentReference: null, sentEmail: null };
 }
 
 /** `true` when Send can start: a message within the limits, and no send running. */
@@ -58,7 +60,7 @@ export function canSend(state: FormState): boolean {
 export function startSending(state: FormState, context: FeedbackContext): FormState {
   if (!canSend(state)) return state;
   const prepared = state.prepared ?? buildFeedbackRequest(state.draft, context, state.reference);
-  return { ...state, prepared, status: 'sending', sentReference: null };
+  return { ...state, prepared, status: 'sending', sentReference: null, sentEmail: null };
 }
 
 /**
@@ -76,6 +78,7 @@ export function finishSending(state: FormState, outcome: SendOutcome, newReferen
       prepared: null,
       status: 'sent',
       sentReference: state.prepared.reference,
+      sentEmail: state.prepared.fields.find((field) => field.key === 'email')?.value ?? null,
     };
   }
   return { ...state, status: outcome };

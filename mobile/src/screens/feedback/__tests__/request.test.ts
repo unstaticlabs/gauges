@@ -1,13 +1,17 @@
+import type { ProofContents } from '../proof';
 import {
   buildFeedbackRequest,
   EMAIL_MAX_LENGTH,
   type FeedbackDraft,
+  isEmailValid,
+  isSendable,
   leavesYourPhone,
   MESSAGE_MAX_LENGTH,
 } from '../request';
 
 const REFERENCE = '0b6f3a52-6f0e-4c71-9a3e-1d2c3b4a5f60';
 const CONTEXT = { appVersion: '2.0.0', platform: 'ios' as const };
+const PROOF: ProofContents = { provider: 'google', email: 'sam@example.com', name: true, picture: false, providerAccount: true };
 
 const draft = (patch: Partial<FeedbackDraft> = {}): FeedbackDraft => ({
   kind: 'problem',
@@ -30,13 +34,25 @@ describe('the request and "What leaves your phone" come from one object (AC1)', 
 
   it.each(cases)('%s: each field of the body is in the list, and nothing else', (_name, value) => {
     const request = buildFeedbackRequest(value, CONTEXT, REFERENCE);
-    const items = leavesYourPhone(request);
-    const listed = items.map((item) => item.key).filter((key) => key !== 'sign_in_proof');
-    expect(listed).toEqual(bodyKeys(request.body));
-    expect(listed).toEqual(request.fields.map((field) => field.key));
+    const items = leavesYourPhone(request, PROOF);
+    const listed = items.flatMap((item) => item.fields);
+    expect([...listed].sort()).toEqual(bodyKeys(request.body).sort());
+    expect(new Set(listed).size).toBe(listed.length);
     // The sign-in proof leaves the phone too, in a header: the list names it once.
     expect(items.filter((item) => item.key === 'sign_in_proof')).toHaveLength(1);
     for (const item of items) expect(item.text.length).toBeGreaterThan(0);
+  });
+
+  it('says when the support code is removed, and names no field for it', () => {
+    const kept = leavesYourPhone(buildFeedbackRequest(draft(), CONTEXT, REFERENCE), PROOF);
+    const removed = leavesYourPhone(buildFeedbackRequest(draft({ includeSupportCode: false }), CONTEXT, REFERENCE), PROOF);
+    const line = (items: typeof kept) => items.find((item) => item.key === 'support_code')!;
+    expect(line(kept).text).toMatch(/^Support code:/);
+    expect(line(removed).text).toMatch(/^No support code:/);
+    expect(line(removed).fields).toEqual([]);
+    // The line of the proof does not change with the support code.
+    const proof = (items: typeof kept) => items.find((item) => item.key === 'sign_in_proof')!.text;
+    expect(proof(removed)).toBe(proof(kept));
   });
 
   it('the body holds the values of the fields', () => {
@@ -69,14 +85,25 @@ describe('the request and "What leaves your phone" come from one object (AC1)', 
   });
 
   it('names the email and the version in the list', () => {
-    const items = leavesYourPhone(buildFeedbackRequest(draft({ email: 'sam@example.com' }), CONTEXT, REFERENCE));
+    const items = leavesYourPhone(buildFeedbackRequest(draft({ email: 'sam@example.com' }), CONTEXT, REFERENCE), PROOF);
     const text = items.map((item) => item.text).join('\n');
-    expect(text).toContain('sam@example.com');
-    expect(text).toContain('2.0.0');
+    expect(text).toContain('Your email: sam@example.com');
+    expect(text).toContain('Gauges 2.0.0 on iOS');
   });
 
   it('has the limits of the contract', () => {
     expect(MESSAGE_MAX_LENGTH).toBe(4000);
     expect(EMAIL_MAX_LENGTH).toBe(254);
+  });
+});
+
+describe('the email', () => {
+  it.each(['', '  ', 'sam@example.com', ' sam.demo+gauges@example.co.uk '])('accepts %p', (email) => {
+    expect(isEmailValid(email)).toBe(true);
+  });
+
+  it.each(['sam', 'sam@', 'sam@example', 'sam @example.com', `${'a'.repeat(250)}@b.cd`])('refuses %p', (email) => {
+    expect(isEmailValid(email)).toBe(false);
+    expect(isSendable(draft({ email }))).toBe(false);
   });
 });

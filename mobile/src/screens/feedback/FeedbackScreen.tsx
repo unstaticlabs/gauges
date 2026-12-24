@@ -8,13 +8,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DataError, FEEDBACK_URL, getRepository } from '@/data';
 import { errorMessage, t } from '@/i18n';
-import { useToast } from '@/state';
-import { Button, Icon, SwitchRow, TextField, TOUCH_TARGET } from '@/ui/components';
+import { useSession, useToast } from '@/state';
+import { Button, Icon, TextField, TOUCH_TARGET } from '@/ui/components';
 import { confirm, useAndroidKeyboardHeight } from '@/ui/platform';
-import { useTheme } from '@/ui/theme';
+import { fonts, useTheme } from '@/ui/theme';
 
 import { Section } from '../Section';
 import { canSend, editDraft, finishSending, type FormState, type FormStatus, openForm, startSending } from './draft';
+import { guessProof, type ProofContents, readProof } from './proof';
 import {
   buildFeedbackRequest,
   EMAIL_MAX_LENGTH,
@@ -22,9 +23,10 @@ import {
   type FeedbackContext,
   type FeedbackDraft,
   type FeedbackKind,
-  hasMessage,
+  isEmailValid,
   leavesYourPhone,
   MESSAGE_MAX_LENGTH,
+  MESSAGE_WARN_AT,
 } from './request';
 import { sendFeedback, type SendOutcome } from './send';
 
@@ -53,12 +55,38 @@ export function FeedbackScreen() {
   return <FeedbackForm url={FEEDBACK_URL} />;
 }
 
+/** The contents of the sign-in proof, read from the token. Only this summary stays, never the token. */
+function useProofContents(): [ProofContents, (token: string) => void] {
+  const { user } = useSession();
+  const [read, setRead] = useState<ProofContents | null>(null);
+  const take = (token: string) => {
+    const contents = readProof(token);
+    if (contents) setRead(contents);
+  };
+  useEffect(() => {
+    let live = true;
+    getRepository()
+      .signInProof()
+      .then((token) => {
+        const contents = readProof(token);
+        if (live && contents) setRead(contents);
+      })
+      .catch(() => {
+        // Offline with an old token: the line uses the session user until a send reads the token.
+      });
+    return () => {
+      live = false;
+    };
+  }, [user?.uid]);
+  return [read ?? guessProof(user), take];
+}
+
 function FeedbackForm({ url }: { url: string }) {
   const { colors, spacing } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useAndroidKeyboardHeight();
   const [form, setForm] = useState<FormState>(() => openForm(randomUUID));
-  const context = FEEDBACK_CONTEXT;
+  const [proof, takeProof] = useProofContents();
   const sending = useRef(false);
   const mounted = useRef(true);
   useEffect(
@@ -68,7 +96,8 @@ function FeedbackForm({ url }: { url: string }) {
     [],
   );
 
-  const { leave } = useDiscardPrompt(hasMessage(form.draft) && form.status !== 'sent');
+  const draftHasContent = form.draft.message.trim() !== '' || form.draft.email.trim() !== '';
+  const { leave } = useDiscardPrompt(draftHasContent && form.status !== 'sent');
   useAnnounce(form.status);
 
   const edit = (patch: Partial<FeedbackDraft>) => setForm((current) => editDraft(current, patch, randomUUID));
@@ -76,15 +105,16 @@ function FeedbackForm({ url }: { url: string }) {
   const send = async () => {
     // One request for each tap, also on a fast double tap.
     if (sending.current) return;
-    const next = startSending(form, context);
+    const next = startSending(form, FEEDBACK_CONTEXT);
     if (next === form || !next.prepared) return;
     sending.current = true;
     setForm(next);
     let outcome: SendOutcome;
     try {
       // The proof goes to the configured address only, and stays in this function.
-      const proof = await getRepository().signInProof();
-      outcome = await sendFeedback({ url, proof, request: next.prepared, fetch: (input, init) => fetch(input, init) });
+      const token = await getRepository().signInProof();
+      takeProof(token);
+      outcome = await sendFeedback({ url, proof: token, request: next.prepared, fetch: (input, init) => fetch(input, init) });
     } catch (error) {
       outcome = error instanceof DataError && error.code === 'unavailable' ? 'offline' : 'failed';
     }
@@ -110,9 +140,9 @@ function FeedbackForm({ url }: { url: string }) {
     >
       <View style={[styles.column, { gap: spacing.xl }]}>
         {form.status === 'sent' && form.sentReference ? (
-          <SentPanel reference={form.sentReference} onClose={leave} />
+          <SentPanel reference={form.sentReference} email={form.sentEmail} onClose={leave} />
         ) : (
-          <FormFields form={form} context={context} onEdit={edit} onSend={send} />
+          <FormFields form={form} proof={proof} onEdit={edit} onSend={send} />
         )}
       </View>
     </ScrollView>
@@ -121,24 +151,28 @@ function FeedbackForm({ url }: { url: string }) {
 
 function FormFields({
   form,
-  context,
+  proof,
   onEdit,
   onSend,
 }: {
   form: FormState;
-  context: FeedbackContext;
+  proof: ProofContents;
   onEdit: (patch: Partial<FeedbackDraft>) => void;
   onSend: () => void;
 }) {
   const { colors, spacing, typography } = useTheme();
   const { draft, status } = form;
   const busy = status === 'sending';
+  const [emailTouched, setEmailTouched] = useState(false);
   // The list shows the request that Send sends: the prepared one after a
   // first try, else the one that the draft makes now.
-  const request = form.prepared ?? buildFeedbackRequest(draft, context, form.reference);
-  const items = leavesYourPhone(request);
+  const request = form.prepared ?? buildFeedbackRequest(draft, FEEDBACK_CONTEXT, form.reference);
+  const items = leavesYourPhone(request, proof);
   const statusText = STATUS_TEXT[status];
-  const retry = status === 'failed' || status === 'offline' || status === 'rateLimited';
+  // After "too many messages", an immediate new try would fail too: the button stays "Send".
+  const retry = status === 'failed' || status === 'offline';
+  const left = MESSAGE_MAX_LENGTH - draft.message.length;
+  const emailError = emailTouched && !isEmailValid(draft.email) ? t.feedback.emailInvalid : null;
 
   return (
     <>
@@ -154,7 +188,7 @@ function FormFields({
         value={draft.message}
         onChangeText={(message) => onEdit({ message })}
         placeholder={t.feedback.messagePlaceholder}
-        help={t.feedback.messageCount(draft.message.length, MESSAGE_MAX_LENGTH)}
+        help={draft.message.length >= MESSAGE_WARN_AT ? t.feedback.charactersLeft(left) : undefined}
         multiline
         textAlignVertical="top"
         maxLength={MESSAGE_MAX_LENGTH}
@@ -167,6 +201,9 @@ function FormFields({
         label={t.feedback.email}
         value={draft.email}
         onChangeText={(email) => onEdit({ email })}
+        onBlur={() => setEmailTouched(true)}
+        help={t.feedback.emailHelp}
+        error={emailError}
         keyboardType="email-address"
         autoCapitalize="none"
         autoCorrect={false}
@@ -177,23 +214,29 @@ function FormFields({
         testID="feedback-email"
       />
 
-      <SwitchRow
-        label={t.feedback.supportCode}
-        help={t.feedback.supportCodeHelp}
-        value={draft.includeSupportCode}
-        onValueChange={(includeSupportCode) => onEdit({ includeSupportCode })}
-        disabled={busy}
-        testID="feedback-support-code"
-      />
-
       <Section title={t.feedback.leaves}>
-        <View style={{ gap: spacing.xs }} testID="feedback-leaves">
+        <View style={{ gap: spacing.sm }} testID="feedback-leaves">
           {items.map((item) => (
             <View key={item.key} style={[styles.item, { gap: spacing.sm }]}>
               <Text style={[typography.callout, { color: colors.textMuted }]} aria-hidden>
                 •
               </Text>
-              <Text style={[typography.callout, styles.flex, { color: colors.text }]}>{item.text}</Text>
+              <View style={[styles.flex, { gap: spacing.xxs }]}>
+                {item.title ? <Text style={[typography.callout, styles.strong, { color: colors.text }]}>{item.title}</Text> : null}
+                <Text style={[item.title ? typography.caption : typography.callout, { color: item.title ? colors.textMuted : colors.text }]}>
+                  {item.text}
+                </Text>
+                {item.key === 'support_code' ? (
+                  <Button
+                    label={draft.includeSupportCode ? t.feedback.item.removeSupportCode : t.feedback.item.addSupportCode}
+                    variant="plain"
+                    onPress={() => onEdit({ includeSupportCode: !draft.includeSupportCode })}
+                    disabled={busy}
+                    style={[styles.start, { marginLeft: -spacing.sm }]}
+                    testID="feedback-support-code"
+                  />
+                ) : null}
+              </View>
             </View>
           ))}
           <Text style={[typography.callout, { color: colors.textMuted }]}>{t.feedback.leavesNothingElse}</Text>
@@ -270,16 +313,33 @@ function KindPicker({
   );
 }
 
-/** "Sent", with the reference of the message, which the user can copy. */
-function SentPanel({ reference, onClose }: { reference: string; onClose: () => void }) {
+/**
+ * "Sent", with the reference of the message. The screen stays until the
+ * user closes it. The reference is never cut: on a narrow screen it breaks
+ * after its third hyphen, never inside a group.
+ */
+function SentPanel({ reference, email, onClose }: { reference: string; email: string | null; onClose: () => void }) {
   const { colors, radius, spacing, typography } = useTheme();
   const showToast = useToast();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   const copy = () => {
     Clipboard.setStringAsync(reference)
-      .then(() => showToast({ message: t.feedback.referenceCopied, durationMs: 2500 }))
+      .then(() => {
+        setCopied(true);
+        AccessibilityInfo.announceForAccessibility(t.feedback.referenceCopied);
+      })
       .catch((error) => showToast({ message: errorMessage(error, t), tone: 'error' }));
   };
+
+  const groups = reference.split('-');
+  const head = `${groups.slice(0, 3).join('-')}-`;
+  const tail = groups.slice(3).join('-');
 
   return (
     <View style={{ gap: spacing.lg }} testID="feedback-sent">
@@ -289,14 +349,36 @@ function SentPanel({ reference, onClose }: { reference: string; onClose: () => v
           {t.feedback.sent}
         </Text>
       </View>
-      <View style={[{ gap: spacing.xs, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.field }]}>
-        <Text style={[typography.captionStrong, { color: colors.textMuted }]}>{t.feedback.reference}</Text>
-        <Text selectable style={[typography.callout, { color: colors.text }]} testID="feedback-reference">
-          {reference}
-        </Text>
+      <Text style={[typography.callout, { color: colors.text }]}>
+        {email ? t.feedback.sentWithEmail(email) : t.feedback.sentWithoutEmail}
+      </Text>
+      <View style={{ gap: spacing.sm }}>
+        <View
+          style={{ gap: spacing.xs, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.field }}
+          accessible
+          accessibilityLabel={t.feedback.referenceLabel(reference)}
+          testID="feedback-reference"
+        >
+          <Text style={[typography.captionStrong, { color: colors.textMuted }]}>{t.feedback.reference}</Text>
+          <View style={styles.reference}>
+            <Text selectable style={[typography.callout, { color: colors.text }]}>
+              {head}
+            </Text>
+            <Text selectable style={[typography.callout, { color: colors.text }]}>
+              {tail}
+            </Text>
+          </View>
+        </View>
+        <Text style={[typography.caption, { color: colors.textMuted }]}>{t.feedback.referenceHelp}</Text>
       </View>
       <View style={[styles.actions, { gap: spacing.sm }]}>
-        <Button label={t.feedback.copyReference} icon="copy" variant="secondary" onPress={copy} testID="feedback-copy" />
+        <Button
+          label={copied ? t.feedback.referenceCopied : t.feedback.copyReference}
+          icon={copied ? 'check' : 'copy'}
+          variant="secondary"
+          onPress={copy}
+          testID="feedback-copy"
+        />
         <Button label={t.common.close} onPress={onClose} testID="feedback-close" />
       </View>
     </View>
@@ -311,7 +393,7 @@ function useAnnounce(status: FormStatus) {
   }, [status]);
 }
 
-/** Asks before the user leaves a form with a message that was not sent. */
+/** Asks before the user leaves a form with a text that was not sent: the form keeps nothing. */
 function useDiscardPrompt(unsent: boolean): { leave: () => void } {
   const navigation = useNavigation();
   const router = useRouter();
@@ -321,8 +403,8 @@ function useDiscardPrompt(unsent: boolean): { leave: () => void } {
     void confirm({
       title: t.feedback.unsavedTitle,
       message: t.feedback.unsavedBody,
-      confirmLabel: t.gauge.discard,
-      cancelLabel: t.gauge.keepEditing,
+      confirmLabel: t.feedback.discard,
+      cancelLabel: t.feedback.keepWriting,
       destructive: true,
     }).then((ok) => {
       if (ok) navigation.dispatch(data.action);
@@ -362,6 +444,16 @@ const styles = StyleSheet.create({
   item: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+  },
+  strong: {
+    fontFamily: fonts.semibold,
+  },
+  start: {
+    alignSelf: 'flex-start',
+  },
+  reference: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
   },
   actions: {
     flexDirection: 'row',

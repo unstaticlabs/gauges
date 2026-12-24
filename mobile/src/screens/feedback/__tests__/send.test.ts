@@ -178,8 +178,8 @@ describe('the request (R1, R9)', () => {
     }
   });
 
-  it('never retries by itself', async () => {
-    server.setMode('unavailable');
+  it.each(['unavailable', 'rate-limited'] as const)('never retries by itself (%s)', async (mode) => {
+    server.setMode(mode);
     await send(request());
     server.setMode('created');
     await new Promise((resolve) => setTimeout(resolve, 200));
