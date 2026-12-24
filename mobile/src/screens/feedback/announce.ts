@@ -37,7 +37,7 @@ export function supportCodeAnnouncement(included: boolean): string {
  * space at the end, which is not read.
  */
 export function nextLiveText(previous: string, text: string): string {
-  return previous === text ? `${text} ` : text;
+  return previous === text ? `${text}\u00a0` : text;
 }
 
 /**
