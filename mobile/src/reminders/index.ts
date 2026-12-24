@@ -7,6 +7,7 @@ export {
   desiredReminders,
   isStillDue,
   MAX_PENDING,
+  planPending,
   reconcile,
   REMINDER_DAYS,
   syncOnce,
