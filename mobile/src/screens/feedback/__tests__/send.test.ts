@@ -331,12 +331,41 @@ describe('the sign-in proof, between the tap and the request', () => {
     expect(server.received).toHaveLength(0);
   });
 
-  it('a slow proof and a slow answer share one limit', async () => {
+  it('a slow proof, then an answer that never comes in time: failed', async () => {
     server.setMode('slow');
     const slowProof = () => new Promise<string>((resolve) => setTimeout(() => resolve(PROOF), 200));
     const started = Date.now();
     expect(await sendWith(slowProof, 400)).toBe('failed');
     expect(Date.now() - started).toBeLessThan(1_500);
+  });
+
+  it('the limit does not start again after the proof is read', async () => {
+    // The proof takes 700 ms and the answer 700 ms more. Each fits in a
+    // limit of 1,000 ms, but not both: the answer comes too late.
+    const late = await fixedServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      req.on('end', () => {
+        const { reference } = JSON.parse(body) as { reference: string };
+        setTimeout(() => {
+          res.writeHead(201, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: 'created', reference }));
+        }, 700);
+      });
+    });
+    const slowProof = () => new Promise<string>((resolve) => setTimeout(() => resolve(PROOF), 700));
+    const sendLate = (timeoutMs: number) =>
+      sendFeedback({ url: late.url, getProof: slowProof, request: request(), fetch: nodeFetch, timeoutMs });
+    try {
+      // With room for both, the same answer gives "Sent".
+      expect(await sendLate(3_000)).toBe('sent');
+      const started = Date.now();
+      expect(await sendLate(1_000)).toBe('failed');
+      // It stops at the limit, before the answer that would come at about 1,400 ms.
+      expect(Date.now() - started).toBeLessThan(1_300);
+    } finally {
+      await late.close();
+    }
   });
 
   it('hands the proof to the form before the request leaves', async () => {
