@@ -161,11 +161,13 @@ export function hasSameContent(
   if (values.app_version === undefined || values.platform === undefined) return false;
   if (!sameScreenshot(screenshot, request.screenshot)) return false;
   const context = { appVersion: values.app_version, platform: values.platform };
-  const image =
-    request.screenshot && values.image_jpeg_base64 !== undefined
-      ? { base64: values.image_jpeg_base64, source: request.screenshot }
-      : undefined;
-  return buildFeedbackRequest(draft, context, request.reference, image).body === request.body;
+  const text = buildFeedbackRequest(draft, context, request.reference);
+  if (values.image_jpeg_base64 === undefined) return text.body === request.body;
+  // With an image, the body is the text fields, then the image that the
+  // request already carries: the same text fields, in the same order, give
+  // the same bytes. The image is not written again at each keystroke.
+  const kept = request.fields.filter((field) => field.key !== 'image_jpeg_base64');
+  return JSON.stringify(text.fields) === JSON.stringify(kept);
 }
 
 /** `true` when the request carries an image. */
