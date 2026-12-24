@@ -185,7 +185,9 @@ no tap.
 With `EXPO_PUBLIC_FEEDBACK_URL` set, Settings shows "Help and feedback".
 Its row "Send feedback" opens a form: the kind (a problem, an idea, or
 something else), the message (4,000 characters at most), an optional
-email, and the support code, which is on by default. Above Send, the list
+screenshot with its marks (see `src/screens/feedback/README.md`), an
+optional email, and the support code, which is on by default. A
+screenshot never leaves without a message. Above Send, the list
 "What leaves your phone" ("What leaves your device" on the web) names each
 field that the request carries, and the sign-in proof: each login, each
 address, and each other piece of data that the proof holds. Before the
@@ -207,26 +209,41 @@ read the address as Expo reads it for the build, and stop before the
 build when it is not https.
 
 The draft stays in the open form only. The app never writes it to the
-device, and it goes when the form closes.
+device, and it goes when the form closes. The merged image stays in
+memory too. The picker writes a copy of the picked image to the cache of
+the app; the app deletes it (see "The copy of the picked image" in
+`src/screens/feedback/README.md`).
 
 ### The contract of the feedback endpoint
 
 | Part | Form |
 |---|---|
 | Request | One `POST` to `EXPO_PUBLIC_FEEDBACK_URL`, with `Authorization: Bearer <Firebase ID token>` and `Content-Type: application/json`. No cookie, no redirect. The body is JSON in UTF-8, 2,000,000 bytes at most. |
-| Fields | `reference`: a random UUID version 4, in lowercase. `kind`: `problem`, `idea`, or `other`. `message`: 1 to 4,000 characters. `app_version`. `platform`: `ios`, `android`, or `web`. `email`: optional, 254 characters at most. `include_account_id`: `true` when the user keeps the support code; the endpoint then reads the user ID in the ID token, never in the body. The app leaves out `email` when the user types none, and `include_account_id` when the user removes the support code, so that the list above Send names each field of the body: the endpoint reads a missing `email` as no email, and a missing `include_account_id` as `false`. The contract also has `error_text` (optional, 1,000 characters at most) and `image_jpeg_base64` (optional, a JPEG of 1,000,000 bytes at most before the encoding, 1,600 pixels at most on the long side). This version of the app sends neither. |
-| Answers | `201` with `{"status":"created","reference":"…"}`, or `200` with `{"status":"duplicate","reference":"…"}`: the app shows "Sent" only when the reference is its own. `429`: too many messages. Any other answer, a redirect (the app never follows it), an answer that the app cannot read, or no answer in 30 seconds (counted from the tap, the reading of the ID token included): "Could not send". No answer from the network, also when the app cannot read the ID token for lack of network: "Could not reach Gauges". In a browser, a redirect gives "Could not send" only when it answers the `POST` with the CORS headers of the website. When it answers the preflight, or comes without those headers, the browser gives a network error, and the app shows "Could not reach Gauges". The browser never follows the redirect, so the ID token never leaves for its target. |
+| Fields | `reference`: a random UUID version 4, in lowercase. `kind`: `problem`, `idea`, or `other`. `message`: 1 to 4,000 characters. `app_version`. `platform`: `ios`, `android`, or `web`. `email`: optional, 254 characters at most. `include_account_id`: `true` when the user keeps the support code; the endpoint then reads the user ID in the ID token, never in the body. The app leaves out `email` when the user types none, and `include_account_id` when the user removes the support code, so that the list above Send names each field of the body: the endpoint reads a missing `email` as no email, and a missing `include_account_id` as `false`. `image_jpeg_base64`: the screenshot with its marks, a JPEG of 1,000,000 bytes at most before the encoding, 1,600 pixels at most on the long side, in base64; only when the user adds a screenshot. The contract also has `error_text` (optional, 1,000 characters at most), which this version of the app never sends. |
+| Answers | `201` with `{"status":"created","reference":"…"}`, or `200` with `{"status":"duplicate","reference":"…"}`: the app shows "Sent" only when the reference is its own. `429`: too many messages. Any other answer, a redirect (the app never follows it), an answer that the app cannot read, or no answer in time: "Could not send". The time is 30 seconds for a message with no screenshot, and 60 seconds with one; it counts from the read of the ID token to the answer. With a screenshot, the merge of the marks comes first, with its own limit, and does not count in the 60 seconds. No answer from the network, also when the app cannot read the ID token for lack of network: "Could not reach Gauges". In a browser, a redirect gives "Could not send" only when it answers the `POST` with the CORS headers of the website. When it answers the preflight, or comes without those headers, the browser gives a network error, and the app shows "Could not reach Gauges". The browser never follows the redirect, so the ID token never leaves for its target. |
 | Browser | The website calls the endpoint from another origin, so the endpoint answers the preflight (`OPTIONS`) and allows the origin of the website, the method `POST`, and the headers `authorization` and `content-type`. `npm run deploy:web` adds the origin of the endpoint to the Content-Security-Policy. |
 
 The app makes the reference when the form opens, and builds the body one
-time, at the first Send of a content. "Try again" sends the same bytes
-with the same reference, so that the endpoint can keep one message when
-the first answer was lost. A change of the content makes a new reference.
-When the content becomes again one that the form sent without "Sent" (an
-edit, then its undo), the form takes that request back, with its
-reference and its bytes.
+time, at the first Send of a content. With a screenshot, that first Send
+merges the marks into the image, one time. "Try again" sends the same
+bytes with the same reference, and never merges again: a new merge of the
+same marks can give another file. So the endpoint gets the same file,
+byte for byte, and can keep one message when the first answer was lost.
+A change of the content makes a new reference. The content is the text
+fields, the picked image, and its marks. When the content becomes again
+one that the form sent without "Sent" (an edit, then its undo), the form
+takes that request back, with its reference and its bytes. A request with
+an image weighs about 1.4 MB, so the form keeps at most 3 of them, and
+forgets a request as soon as its image leaves the form ("Remove", or
+another image): the content of a forgotten request gets a new reference
+if it comes back.
 After "Sent", the form shows the reference, so that the user can name
 the message later. The app never tries again by itself.
+
+The app sends with one `fetch`, which refuses a redirect, so it cannot
+know how many bytes left. While a message with a screenshot leaves, a
+text names the step ("Preparing your screenshot…", then the send) and a
+bar shows that it runs, with no percentage.
 
 ### The example feedback service
 

@@ -17,9 +17,8 @@ function folderText(count: number | null): string {
 }
 
 /**
- * Development only: the screenshot field alone, and a check of the merge.
- * The feedback form does not show the screenshot yet, so this page is the
- * way to try it. `app/dev/markup.tsx` shows it in a development build only.
+ * Development only: the screenshot field alone, and a check of the merge,
+ * so that a person can look at a merged file on a phone (see `README.md`). `app/dev/markup.tsx` shows it in a development build only.
  * It empties the folder of the picker when it opens, and shows the answer
  * of the last delete and the number of files left in that folder.
  * The text here is for developers, so it is not in `@/i18n`.
@@ -68,7 +67,7 @@ export function MarkupPreview() {
   return (
     <ScrollView contentContainerStyle={{ padding: spacing.page, gap: spacing.lg }}>
       <Text style={[typography.callout, { color: colors.textMuted }]}>
-        Development preview of the screenshot of a feedback message. Users do not see it yet.
+        Development preview of the screenshot of a feedback message, to check a merged file.
       </Text>
       <ScreenshotField
         value={draft}

@@ -58,9 +58,9 @@ export function countPickedImages(): number | null {
 /**
  * Empties `<cache>/ImagePicker/`: every copy that the picker left, also
  * after the app was closed, or crashed, with a screenshot in the form. The
- * app uses the picker for nothing else. The development preview calls it
- * when it opens; it is exported for the feedback form, which does not show
- * the screenshot yet. It deletes only the copies of the picker in that
+ * app uses the picker for nothing else. The app calls it when it starts,
+ * and the feedback form and the development preview when they open. It
+ * deletes only the copies of the picker in that
  * folder, by their name, at the address that the app builds
  * (`pickerCopyAddress`).
  * Resolves the number of files left in the folder (`0` when it is empty),

@@ -1,10 +1,13 @@
 # The screenshot of a feedback message
 
-This folder holds the screenshot that a user can add to a feedback message:
-the pick, the mark-up screen, and the merge of the marks into a new image.
-No screen of the app shows it yet. In a development build, the route
-`/dev/markup` shows it alone (`MarkupPreview.tsx`). A release build sends
-that route to the home screen, and its bundle does not contain the preview.
+This folder holds the feedback form (see "Feedback" in `mobile/README.md`)
+and the screenshot that a user can add to a feedback message: the pick,
+the mark-up screen, and the merge of the marks into a new image. The
+form shows the screenshot field between the message and the email, and
+sends the merged image with the message. In a development build, the
+route `/dev/markup` also shows the field alone (`MarkupPreview.tsx`), to
+check a merged file. A release build sends that route to the home
+screen, and its bundle does not contain the preview.
 
 | File | What it holds |
 |---|---|
@@ -22,6 +25,9 @@ that route to the home screen, and its bundle does not contain the preview.
 | `mergeImage.tsx` | The merge on the phone: a view off the screen, and a snapshot with `react-native-view-shot`. |
 | `mergeImage.web.tsx` | The merge on the web: a canvas in memory. |
 | `MarkupPreview.tsx` | Development only: the field alone, a check of the merge, and the state of the folder of the picker. The route `/dev/markup` shows it. |
+| `submit.ts` | What one tap on Send does, without React: the merge if the content has no request yet, the request built one time, the send, and the answer. One send at a time. |
+| `cleanup.ts` | What the form deletes of a screenshot, and when. |
+| `ActivityBar.tsx` | The bar that shows that a send with a screenshot runs, with no percentage. |
 | `index.ts` | What the rest of the app may use: `MarkupScreen`, `useImageMerger`, `ScreenshotField`, `discardScreenshot`, and `clearPickedImages`. |
 
 ## The rules
@@ -69,6 +75,23 @@ that route to the home screen, and its bundle does not contain the preview.
   covers the size of the file asked from the library, and the scale of the
   screen; it no longer depends on the size of the view in the layout.
 
+## The screenshot in the form
+
+- At Send, the form merges the marks one time (`useImageMerger().merge`),
+  builds the body one time, and keeps it. "Try again" sends those bytes
+  and never merges again. The same text, the same picked image (the same
+  address), and the same marks bring back a kept request, with no merge.
+- A screenshot never leaves without a message. With a screenshot and no
+  message, the form says so above Send.
+- While the merge and the request run, Send, "Add a screenshot", "Edit
+  the marks", and "Remove" are off. The preview stays.
+- The merge fails (the time limit, the screen closes, a merge refused):
+  nothing leaves, and no request is kept; the text, the image, and the
+  marks stay, and Send tries again. The image stays too large
+  (`ImageTooLargeError`): nothing leaves, and Send stays off until the
+  screenshot changes (removed, replaced, or new marks). Typing in the
+  message or the email does not bring it back.
+
 ## The copy of the picked image
 
 On iOS and Android, the photo picker copies the picked image, whole and
@@ -79,9 +102,8 @@ picker for nothing else. It deletes that copy with `discardPickedImage`:
 - when the user removes the screenshot ("Remove" in the field or on the
   mark-up screen), or when a new image takes its place;
 - when the picked file cannot be opened;
-- when the feedback form closes, and after the message is sent: the form
-  calls `discardScreenshot` (the development preview calls it when the page
-  closes).
+- when the feedback form closes, and after the message is sent
+  (`cleanup.ts`; the development preview deletes it when the page closes).
 
 `discardPickedImage` answers `true` when no copy is left, and `false` when
 the delete did not happen: a file of the device (`file:`) that is not a
@@ -91,9 +113,9 @@ A copy can stay when the app does not get the chance to delete it: the
 system stops the app, the app crashes, or the user closes it while a
 screenshot is in the form; or the field closes while the picker is open.
 `clearPickedImages` deletes each copy with a simple name in the folder
-`<cache>/ImagePicker/`, and counts what is left (see below). The
-development preview calls it when it opens. It is exported for the
-feedback form, which does not show the screenshot yet.
+`<cache>/ImagePicker/`, and counts what is left (see below). The app
+calls it when it starts, and the feedback form and the development
+preview call it when they open.
 
 Both functions delete only a file directly inside `<cache>/ImagePicker/`,
 with a simple name: letters, digits, and dashes, one dot, and an extension

@@ -119,14 +119,21 @@ test('the pages say where feedback goes, who reads it, and what stays', () => {
   // it, the AI agents, and the providers of their models. An agent reads all
   // the feedback, the email address and the account ID too when they were
   // sent, so the provider gets "your feedback", not only "your message".
+  // It also opens the screenshot, which goes to the provider too.
   const receives = part('privacy.html', '<h2>Who receives your data</h2>', '<h2>');
   assert.match(receives, /goes to the tool where we sort feedback, at our host \S/);
-  assert.match(receives, /When an AI agent reads your feedback, your feedback goes to the provider of its AI model/);
+  assert.match(
+    receives,
+    /When an AI agent reads your feedback or opens its screenshot, the feedback and the screenshot go to the provider of its AI model/,
+  );
 
   // Transfers: the host of the feedback tool and the providers of the AI models.
   const transfers = part('privacy.html', '<h2>Transfers outside the European Union</h2>', '<h2>');
   assert.match(transfers, /Your feedback goes to our host \S/);
-  assert.match(transfers, /When an AI agent reads your feedback, your feedback goes to the provider of its AI model \S/);
+  assert.match(
+    transfers,
+    /When an AI agent reads your feedback or opens its screenshot, the feedback and the screenshot go to the provider of its AI model \S/,
+  );
   assert.match(transfers, /the transfer relies on \S/);
 
   for (const [name, text] of [
@@ -135,6 +142,19 @@ test('the pages say where feedback goes, who reads it, and what stays', () => {
   ]) {
     assert.doesNotMatch(text, /your message goes to/, `"${name}" says "your message" for what the AI provider gets`);
   }
+
+  // A screenshot: what leaves with it, and what does not.
+  const feedback = part('privacy.html', '<td>Your feedback</td>', '</tr>');
+  assert.match(feedback, /If you add a screenshot, the app sends it too, as the preview in the form shows it, with the marks that you drew\./);
+  assert.match(feedback, /What you hide with a mask is removed on your device before the image leaves it\./);
+  assert.match(feedback, /The image does not contain the date, the place, or the device model of the original\./);
+  const page = part('privacy.html', '<h1>', '</body>');
+  assert.doesNotMatch(page, /does not read your contacts, your location, or your photos/);
+  assert.doesNotMatch(page, /does not record, keep, or send images/);
+  assert.match(page, /It does not read your photos, except the one image that you pick to add to your feedback\./);
+  assert.match(page, /We keep your feedback, with its screenshot, as long as its record exists/);
+  const device = part('privacy.html', '<h2>Data on your device</h2>', '</ul>');
+  assert.match(device, /while a screenshot is in the feedback form, a copy of the image that you picked/);
 
   // "In short" no longer says that the app deletes all data.
   const short = part('privacy.html', '<strong>In short:</strong>', '</p>');

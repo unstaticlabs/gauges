@@ -2,8 +2,8 @@ import { Redirect, Stack } from 'expo-router';
 import type { ComponentType } from 'react';
 
 /**
- * Development only: a preview of the screenshot mark-up, which no screen
- * of the app shows yet. A release build sends this route to home, and its
+ * Development only: the screenshot mark-up alone, to check a merged file.
+ * A release build sends this route to home, and its
  * bundle does not contain the preview: `__DEV__` is `false` there, so the
  * bundler drops the `require`.
  */
