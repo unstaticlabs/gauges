@@ -1,6 +1,7 @@
-# Checks the app and the Firestore rules. The workflow deploys nothing and
-# needs no secrets. The app runs in demo mode, and the emulator tests use
-# the demo project ID, which never connects to a live project.
+# Checks the app, builds the web site, and checks the Firestore rules. The
+# workflow deploys nothing and needs no secrets. The app and the web build
+# run in demo mode, and the emulator tests use the demo project ID, which
+# never connects to a live project.
 name: CI
 
 on:
@@ -34,6 +35,25 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+
+  # Builds the web site in demo mode. The build fails when react and
+  # react-dom have different versions.
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - run: npm ci
+      - run: npx expo export --platform web
 
   backend:
     runs-on: ubuntu-latest
