@@ -54,7 +54,11 @@ screen, and its bundle does not contain the preview.
   order of the user. A mask is opaque black. In the file, it covers each
   pixel that it touches, even in part, and 2 more pixels on each side
   (`MASK_MARGIN`): the image is reduced before the mask is drawn, and the
-  margin covers the blend of the reduction at the edge of the mask. The
+  margin covers the blend of the reduction at the edge of the mask. On
+  screen, in the form and in the mark-up screen, a mask hides what the file
+  hides, never more: the drawn rectangle and the margin of the file at its
+  first size, in pixels of the picked image (`toScreenMarks`). A smaller
+  file hides a little more, never less. The
   file is a new JPEG: it has none of the metadata of the picked file (no
   date, no device, no location). The web adds only the standard sRGB color
   profile. On iOS, the file can hold a small technical block (the size and

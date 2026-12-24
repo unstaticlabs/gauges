@@ -8,7 +8,7 @@ import { useTheme } from '@/ui/theme';
 import { discardPickedImage } from './discardImage';
 import { MarkLayer } from './MarkLayer';
 import { confirmRemove, MarkupScreen } from './MarkupScreen';
-import { fitContain, type ScreenshotDraft } from './markup';
+import { fitContain, toScreenMarks, type ScreenshotDraft } from './markup';
 
 export interface ScreenshotFieldProps {
   value: ScreenshotDraft | null;
@@ -115,7 +115,7 @@ export function ScreenshotField({ value, onChange, onAdd, adding = false, onDisc
         {frame.width > 0 && (
           <View style={{ position: 'absolute', left: frame.x, top: frame.y, width: frame.width, height: frame.height }}>
             <Image source={{ uri: value.image.uri }} style={StyleSheet.absoluteFill} resizeMode="stretch" />
-            <MarkLayer marks={value.marks} image={value.image} width={frame.width} height={frame.height} />
+            <MarkLayer shapes={toScreenMarks(value.marks, value.image)} image={value.image} width={frame.width} height={frame.height} />
           </View>
         )}
       </View>

@@ -4,8 +4,11 @@
  * A mark keeps its points as fractions of the image (0 to 1 on each
  * side), not as screen points. So a mark stays on the same place of the
  * image on any screen size, and the merge draws it on the pixels of the
- * produced image (`toPixelMarks`).
+ * produced image (`toPixelMarks`). The screen draws them on the picked
+ * image (`toScreenMarks`).
  */
+
+import { targetSize } from './imageSize';
 
 export interface Size {
   width: number;
@@ -159,6 +162,32 @@ export function toPixelMarks(marks: readonly Mark[], size: Size): PixelMark[] {
     const top = Math.max(0, Math.floor(rect.y * size.height) - MASK_MARGIN);
     const right = Math.min(size.width, Math.ceil((rect.x + rect.width) * size.width) + MASK_MARGIN);
     const bottom = Math.min(size.height, Math.ceil((rect.y + rect.height) * size.height) + MASK_MARGIN);
+    return { kind: 'mask', x: left, y: top, width: right - left, height: bottom - top };
+  });
+}
+
+/**
+ * The marks to draw on screen, in the pixels of the picked image of
+ * `image`. A pen line is the same as in the file. A mask hides what the file
+ * hides, never more: the drawn rectangle, and around it the margin of the
+ * file at the first try of the encoder (`MASK_MARGIN` pixels of a file of
+ * `targetSize(image)`), without its rounding to whole pixels. A later try
+ * makes a smaller file, where the same margin covers more of the image, so
+ * this margin fits in the file at each try. An image without a size draws
+ * nothing.
+ */
+export function toScreenMarks(marks: readonly Mark[], image: Size): PixelMark[] {
+  if (!(image.width > 0 && image.height > 0 && Number.isFinite(image.width) && Number.isFinite(image.height))) return [];
+  const file = targetSize(image);
+  const marginX = (MASK_MARGIN * image.width) / file.width;
+  const marginY = (MASK_MARGIN * image.height) / file.height;
+  return marks.map((mark): PixelMark => {
+    if (mark.kind === 'pen') return toPixelMarks([mark], image)[0];
+    const rect = maskRect(mark);
+    const left = Math.max(0, rect.x * image.width - marginX);
+    const top = Math.max(0, rect.y * image.height - marginY);
+    const right = Math.min(image.width, (rect.x + rect.width) * image.width + marginX);
+    const bottom = Math.min(image.height, (rect.y + rect.height) * image.height + marginY);
     return { kind: 'mask', x: left, y: top, width: right - left, height: bottom - top };
   });
 }

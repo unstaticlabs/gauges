@@ -4,7 +4,7 @@ import { captureRef } from 'react-native-view-shot';
 
 import type { EncodedImage } from './imageSize';
 import { MarkLayer } from './MarkLayer';
-import type { ScreenshotDraft } from './markup';
+import { toPixelMarks, type ScreenshotDraft } from './markup';
 import { MergeCancelledError, snapshotTarget } from './mergeGuards';
 import { createPhoneMerge, type SnapshotJob } from './phoneMerge';
 import { measureImage } from './pickImage';
@@ -86,7 +86,12 @@ export function useImageMerger(): ImageMerger {
           onLoad={() => void phone.loaded(job.key)}
           onError={() => phone.failed(job.key, new Error('Could not load the image'))}
         />
-        <MarkLayer marks={job.draft.marks} image={job.size} width={job.size.width / ratio} height={job.size.height / ratio} />
+        <MarkLayer
+          shapes={toPixelMarks(job.draft.marks, job.size)}
+          image={job.size}
+          width={job.size.width / ratio}
+          height={job.size.height / ratio}
+        />
       </View>
     </View>
   ) : null;

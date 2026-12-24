@@ -5,7 +5,7 @@ import { t } from '@/i18n';
 import { useTheme } from '@/ui/theme';
 
 import { MarkLayer } from './MarkLayer';
-import { endMark, fitContain, moveMark, startMark, toImagePoint, type MarkupState, type Size, type Tool } from './markup';
+import { endMark, fitContain, moveMark, startMark, toImagePoint, toScreenMarks, type MarkupState, type Size, type Tool } from './markup';
 import type { PickedImage } from './pickImage';
 
 export interface MarkupCanvasProps {
@@ -52,7 +52,7 @@ export function MarkupCanvas({ image, state, tool, update }: MarkupCanvasProps) 
           accessibilityHint={t.screenshot.canvasHint}
         >
           <Image source={{ uri: image.uri }} style={StyleSheet.absoluteFill} resizeMode="stretch" />
-          <MarkLayer marks={shown} image={image} width={frame.width} height={frame.height} />
+          <MarkLayer shapes={toScreenMarks(shown, image)} image={image} width={frame.width} height={frame.height} />
         </View>
       )}
       <View

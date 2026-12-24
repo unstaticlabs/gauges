@@ -11,11 +11,15 @@ import {
   startMark,
   toImagePoint,
   toPixelMarks,
+  toScreenMarks,
   toViewPoint,
   undoMark,
   type Mark,
   type MarkupState,
+  type PixelMark,
+  type Size,
 } from '../markup';
+import { ENCODE_STEPS, targetSize } from '../imageSize';
 
 /** Draws one mark from `from` to `to` (view points), through the state functions. */
 function drag(state: MarkupState, tool: 'pen' | 'mask', from: [number, number], to: [number, number], frame = FRAME) {
@@ -209,5 +213,112 @@ describe('marks', () => {
     expect(finishMarkup(pen)).toEqual(pen.marks);
     // A slip too small to hide anything is still dropped.
     expect(finishMarkup(startMark(pen, 'mask', { x: 0.3, y: 0.3 }))).toEqual(pen.marks);
+  });
+});
+
+describe('the mask on screen', () => {
+  type Box = { left: number; top: number; right: number; bottom: number };
+  const box = (mark: PixelMark): Box => {
+    if (mark.kind !== 'mask') throw new Error('Not a mask');
+    return { left: mark.x, top: mark.y, right: mark.x + mark.width, bottom: mark.y + mark.height };
+  };
+  // A box of the file, in the pixels of the picked image.
+  const inImagePixels = (file: Box, image: Size, size: Size): Box => ({
+    left: (file.left * image.width) / size.width,
+    top: (file.top * image.height) / size.height,
+    right: (file.right * image.width) / size.width,
+    bottom: (file.bottom * image.height) / size.height,
+  });
+  // Only the noise of floating-point numbers: a millionth of a pixel.
+  const NOISE = 1e-6;
+
+  /** Masks all over the image, at the edges too, from a fixed seed: the same masks at each run. */
+  function someMasks(count: number): Extract<Mark, { kind: 'mask' }>[] {
+    let seed = 20261224;
+    const random = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const masks: Extract<Mark, { kind: 'mask' }>[] = [
+      { kind: 'mask', from: { x: 0, y: 0 }, to: { x: 1, y: 1 } },
+      { kind: 'mask', from: { x: 0, y: 0.999 }, to: { x: 0.5, y: 1 } },
+      { kind: 'mask', from: { x: 0.5, y: 0 }, to: { x: 1, y: 0.001 } },
+      // The demo of the screenshots of the pull request.
+      { kind: 'mask', from: { x: 99.41 / 1170, y: 1398.95 / 2532 }, to: { x: 1066.77 / 1170, y: 1699.56 / 2532 } },
+    ];
+    while (masks.length < count) {
+      masks.push({ kind: 'mask', from: { x: random(), y: random() }, to: { x: random(), y: random() } });
+    }
+    return masks;
+  }
+
+  // Smaller than 1,600 pixels, a phone screenshot, a computer screenshot, and odd sizes.
+  const IMAGES: Size[] = [
+    { width: 750, height: 1334 },
+    { width: 1170, height: 2532 },
+    { width: 2880, height: 1800 },
+    { width: 1179, height: 2556 },
+    { width: 1601, height: 333 },
+  ];
+
+  it.each(IMAGES)('covers the drawn rectangle and never more than the file, at each try of the encoder (%o)', (image) => {
+    const masks = someMasks(300);
+    const screen = toScreenMarks(masks, image).map(box);
+    ENCODE_STEPS.forEach((step) => {
+      const size = targetSize(image, step.scale);
+      const file = toPixelMarks(masks, size).map((mark) => inImagePixels(box(mark), image, size));
+      masks.forEach((mask, i) => {
+        const drawn = maskRect(mask);
+        const on = screen[i];
+        // The screen hides all of the drawn rectangle…
+        expect(on.left).toBeLessThanOrEqual(drawn.x * image.width + NOISE);
+        expect(on.top).toBeLessThanOrEqual(drawn.y * image.height + NOISE);
+        expect(on.right).toBeGreaterThanOrEqual((drawn.x + drawn.width) * image.width - NOISE);
+        expect(on.bottom).toBeGreaterThanOrEqual((drawn.y + drawn.height) * image.height - NOISE);
+        // …and nothing that the file shows.
+        expect(on.left).toBeGreaterThanOrEqual(file[i].left - NOISE);
+        expect(on.top).toBeGreaterThanOrEqual(file[i].top - NOISE);
+        expect(on.right).toBeLessThanOrEqual(file[i].right + NOISE);
+        expect(on.bottom).toBeLessThanOrEqual(file[i].bottom + NOISE);
+      });
+    });
+  });
+
+  it.each(IMAGES)('hides the margin of the file at its first try, without its rounding to whole pixels (%o)', (image) => {
+    const masks = someMasks(300);
+    const first = targetSize(image, ENCODE_STEPS[0].scale);
+    const marginX = (MASK_MARGIN * image.width) / first.width;
+    const marginY = (MASK_MARGIN * image.height) / first.height;
+    toScreenMarks(masks, image)
+      .map(box)
+      .forEach((on, i) => {
+        const drawn = maskRect(masks[i]);
+        expect(on.left).toBeCloseTo(Math.max(0, drawn.x * image.width - marginX), 6);
+        expect(on.top).toBeCloseTo(Math.max(0, drawn.y * image.height - marginY), 6);
+        expect(on.right).toBeCloseTo(Math.min(image.width, (drawn.x + drawn.width) * image.width + marginX), 6);
+        expect(on.bottom).toBeCloseTo(Math.min(image.height, (drawn.y + drawn.height) * image.height + marginY), 6);
+      });
+  });
+
+  it('hides about 3.2 pixels of a phone screenshot on each side, as the file does', () => {
+    const [mask] = toScreenMarks([{ kind: 'mask', from: { x: 0.25, y: 0.5 }, to: { x: 0.5, y: 0.75 } }], IMAGE);
+    // The file is 739 × 1600: its 2 pixels are 2 × 1170 / 739 and 2 × 2532 / 1600 pixels of the picked image.
+    expect(mask).toEqual({
+      kind: 'mask',
+      x: expect.closeTo(292.5 - 3.1664, 3),
+      y: expect.closeTo(1266 - 3.165, 3),
+      width: expect.closeTo(292.5 + 2 * 3.1664, 3),
+      height: expect.closeTo(633 + 2 * 3.165, 3),
+    });
+  });
+
+  it('draws the pen as the file does', () => {
+    const pen: Mark = { kind: 'pen', points: [{ x: 0.1, y: 0.2 }, { x: 0.3, y: 0.4 }] };
+    expect(toScreenMarks([pen], IMAGE)).toEqual(toPixelMarks([pen], IMAGE));
+  });
+
+  it('draws nothing for an image without a size', () => {
+    const mask: Mark = { kind: 'mask', from: { x: 0.1, y: 0.1 }, to: { x: 0.5, y: 0.5 } };
+    expect(toScreenMarks([mask], { width: 0, height: 0 })).toEqual([]);
   });
 });

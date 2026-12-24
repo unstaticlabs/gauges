@@ -1,10 +1,14 @@
 import { StyleSheet } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-import { MARK_COLORS, toPixelMarks, type Mark, type PixelMark, type Size } from './markup';
+import { MARK_COLORS, type PixelMark, type Size } from './markup';
 
 export interface MarkLayerProps {
-  marks: readonly Mark[];
+  /**
+   * The marks to draw, in the pixels of `image`: `toScreenMarks` on screen,
+   * `toPixelMarks` in the file of the phone merge.
+   */
+  shapes: readonly PixelMark[];
   /** The size of the image in pixels: the marks are drawn in these units. */
   image: Size;
   /** The size of the layer on screen, in points. */
@@ -40,10 +44,10 @@ function MarkShape({ mark }: { mark: PixelMark }) {
 /**
  * The marks over the image, in the order the user drew them: a later mark
  * covers an earlier one. The merge on the phone draws this same layer into
- * the file, and the web merge draws the same shapes on a canvas.
+ * the file, and the web merge draws the same shapes on a canvas. On screen,
+ * a mask hides what the file hides, never more (`toScreenMarks`).
  */
-export function MarkLayer({ marks, image, width, height }: MarkLayerProps) {
-  const shapes = toPixelMarks(marks, image);
+export function MarkLayer({ shapes, image, width, height }: MarkLayerProps) {
   return (
     <Svg
       width={width}
