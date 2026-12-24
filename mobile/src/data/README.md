@@ -24,7 +24,7 @@ await repo.markDone(gaugeId);
 | `providers.ts` | The names of the login providers, and the user conversion. |
 | `nativeLogin.ts` | Gets the Google and Apple credentials on iOS and Android. |
 | `invite.ts` | Builds and reads invite links. |
-| `config.ts` | The settings of the deployment (`EXPO_PUBLIC_*` variables), demo mode, and the emulator switch. |
+| `config.ts` | The settings of the deployment (`EXPO_PUBLIC_*` variables), demo mode, the emulator switch, and the address of the feedback endpoint (`FEEDBACK_URL`: `null` when it is not set, or when it is not https; a development build also takes http to this computer, for tests). |
 | `client.native.ts` | The iOS and Android driver (React Native Firebase, offline cache). |
 | `client.web.ts` | The web driver (Firebase JS SDK). |
 | `client.ts` | Lets TypeScript resolve `./client`. Metro picks the platform file. |
@@ -178,6 +178,16 @@ a batch as one create.
 
 `createGauge` and `addLabelToGauge` take the members of a label from the
 live list of labels when it runs, so that they do not wait for a read.
+
+## The sign-in proof
+
+`signInProof()` gives the Firebase ID token of the current user. The
+feedback form sends it to the feedback endpoint, and only there: the
+endpoint checks it and reads the user ID in it. The token also gives
+access to the data of the account for one hour, so the code never logs it
+and never keeps it. The drivers read it with `getIdToken`, which renews
+an old token. The website refuses it for an anonymous user, as each
+other account operation.
 
 ## Errors
 

@@ -66,6 +66,7 @@ export default function RootLayout() {
                           <Stack.Screen name="gauge/new" options={{ title: t.gauge.newTitle, presentation: 'modal' }} />
                           <Stack.Screen name="gauge/[id]" options={{ title: t.gauge.editTitle }} />
                           <Stack.Screen name="settings" options={{ title: t.settings.title }} />
+                          <Stack.Screen name="feedback" options={{ title: t.feedback.title, presentation: 'modal' }} />
                           <Stack.Screen name="label/[id]" options={{ title: '' }} />
                           <Stack.Screen name="unlabeled" options={{ title: t.labels.noLabel }} />
                           <Stack.Screen name="invite" options={{ title: t.join.title }} />

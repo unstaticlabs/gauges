@@ -102,6 +102,12 @@ export interface AuthPort {
   beforeDelete?(): Promise<void>;
   /** Deletes the current auth user. It can reject with `requires-recent-login`. */
   deleteUser(): Promise<void>;
+  /**
+   * Gives the ID token of the current user: the proof that the app is
+   * signed in. Firebase renews it when it is old. Rejects with
+   * `unauthenticated` when no user is signed in.
+   */
+  idToken(): Promise<string>;
 }
 
 /** Small values that stay on the device. A failed read gives `null`. */

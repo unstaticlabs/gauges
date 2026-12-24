@@ -10,6 +10,7 @@ renders one screen from here.
 | `labels/` | The label row, the label page, the page of gauges with no label, the edit sheet (emoji, name, leave, delete), and the member avatars. |
 | `share/` | The share sheet (QR code and link), the join screen (scan or paste), the name sheet that comes before a share or a join, and the QR scanner. |
 | `settings/` | The name of the user, the labels, the reminders (`RemindersSection`), the archived gauges, the account, and the app version. |
+| `feedback/` | "Help and feedback" in Settings (`HelpSection`, only with `EXPO_PUBLIC_FEEDBACK_URL`), the feedback form, and its pure logic: the request and the list "What leaves your phone" (`request.ts`), the state of the form and its reference (`draft.ts`), the line of the sign-in proof (`proof.ts`), what screen readers hear (`announce.ts`, `useAnnouncer.tsx`), and the send (`send.ts`). See "Feedback" in `mobile/README.md`. |
 | `account/` | The start screen (the login gate on the web), the login buttons, the Account section of Settings, and the question before a merge. |
 | `AppGate.tsx` | Shows the screens only after sign-in. With no user, it shows the start screen. It also ends a merge that stopped. |
 | `StatusView.tsx` | The full-screen view for loading, an error, or a message. |

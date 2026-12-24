@@ -58,6 +58,10 @@ function fakePort(restored: AuthUser | null) {
     deleteUser: async () => {
       calls.push('deleteUser');
     },
+    idToken: async () => {
+      calls.push('idToken');
+      return 'demo-token';
+    },
   };
   return { port, calls };
 }
@@ -86,6 +90,7 @@ describe('withoutAnonymous', () => {
     await expect(guarded.link('google')).rejects.toMatchObject({ code: 'unauthenticated' });
     await expect(guarded.unlink('google')).rejects.toMatchObject({ code: 'unauthenticated' });
     await expect(guarded.reauthenticate('google')).rejects.toMatchObject({ code: 'unauthenticated' });
+    await expect(guarded.idToken()).rejects.toMatchObject({ code: 'unauthenticated' });
     await expect(guarded.signInAnonymously()).rejects.toMatchObject({ code: 'permission-denied' });
     expect(calls).toEqual([]);
   });

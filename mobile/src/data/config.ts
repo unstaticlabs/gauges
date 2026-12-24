@@ -62,6 +62,46 @@ export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
  */
 export const WEBSITE_URL = process.env.EXPO_PUBLIC_WEBSITE_URL || 'https://gauges.example.com';
 
+/** An http address is allowed only to this computer, for local tests. */
+function isLoopback(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(hostname);
+}
+
+// Metro sets `__DEV__`: true in a development build, false in a release
+// build. Node.js does not set it; there, this reads as a release build.
+declare const __DEV__: boolean | undefined;
+const isDevelopmentBuild = () => typeof __DEV__ !== 'undefined' && __DEV__ === true;
+
+/**
+ * Reads the address of the feedback endpoint. It gives `null` when the
+ * value is empty or not safe to use: then Settings shows no "Help and
+ * feedback" section. The address must use https, because the request
+ * carries the sign-in proof. Plain http is allowed only to this computer,
+ * and only in a development build, for tests with the example service
+ * (`scripts/feedback-server.ts`): a release build refuses it, whatever its
+ * env files say. An address with a user name or a password is refused.
+ */
+export function feedbackUrl(raw: string | undefined): string | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.username || url.password) return null;
+  if (url.protocol === 'https:') return url.href;
+  if (url.protocol === 'http:' && isLoopback(url.hostname) && isDevelopmentBuild()) return url.href;
+  return null;
+}
+
+/**
+ * The address of the feedback endpoint of this deployment, or `null`.
+ * The address is a setting of the deployment, never a value in the code.
+ */
+export const FEEDBACK_URL = feedbackUrl(process.env.EXPO_PUBLIC_FEEDBACK_URL);
+
 /** The emulator host of demo mode. */
 const DEMO_EMULATOR_HOST = DEMO_MODE ? '127.0.0.1' : undefined;
 

@@ -46,6 +46,7 @@ function offlinePlatform(labels: DocSnapshot[] = []) {
       unlink: async () => user,
       reauthenticate: async () => {},
       deleteUser: async () => {},
+      idToken: async () => 'demo-token',
     },
     store: { read: async () => null, write: async () => {} },
     randomBytes: (n) => new Uint8Array(n),

@@ -345,6 +345,87 @@ export const en = {
     supportCodeCopied: 'Support code copied. It contains your user ID.',
   },
 
+  /** Settings → Help and feedback, and the feedback form. */
+  feedback: {
+    section: 'Help and feedback',
+    open: 'Send feedback',
+    openHint: 'Opens a form to write to us',
+    title: 'Send feedback',
+    kind: 'What is it about?',
+    kinds: { problem: 'A problem', idea: 'An idea', other: 'Something else' },
+    message: 'Your message',
+    messagePlaceholder: 'What happened? What did you expect?',
+    /** Shown from `MESSAGE_WARN_AT` characters. */
+    charactersLeft: (n: number) => (n === 1 ? '1 character left' : `${n} characters left`),
+    email: 'Your email, if you want an answer',
+    emailHelp: 'We use it only to answer this message.',
+    emailInvalid: 'Check the email address, or leave it empty.',
+    leaves: 'What leaves your phone',
+    /** On the web, the app runs on a computer too. */
+    leavesWeb: 'What leaves your device',
+    item: {
+      message: 'Your message and its type',
+      app: (version: string, platform: string) => `Gauges ${version} on ${platform}`,
+      email: (email: string) => `Your email: ${email}`,
+      reference: 'A random reference for this message',
+      supportCode: 'Support code: your user ID is written on your message, so that we can find your account if you ask us for help.',
+      noSupportCode: 'No support code: your user ID is not written on your message.',
+      removeSupportCode: 'Remove the support code',
+      addSupportCode: 'Add the support code back',
+      /** With a Google or an Apple login. */
+      proof: 'Proof that you are logged in',
+      /** With no login. */
+      proofNoLogin: 'Proof that it comes from the app',
+    },
+    /**
+     * The text of the sign-in proof. Before the form could read the proof,
+     * it says "can share" and names all that each login can share.
+     */
+    proof: {
+      anonymous:
+        'Your user ID. It always goes with your message, so that we know it comes from the app and can limit how many messages an account sends.',
+      line: (who: string, parts: string) =>
+        `Your user ID, and what ${who} with Gauges: ${parts}. It always goes with your message, so that we know it comes from the app and can limit how many messages an account sends.`,
+      /** "your Google login shares", "your Google and Apple logins can share". */
+      logins: (count: number, logins: string, can: boolean) =>
+        `your ${logins} ${count === 1 ? 'login' : 'logins'} ${can ? 'can share' : count === 1 ? 'shares' : 'share'}`,
+      /** Some data and no known login. */
+      account: (can: boolean) => (can ? 'your account can share' : 'your account shares'),
+      emails: (count: number, emails: string) => `your ${count === 1 ? 'email address' : 'email addresses'} (${emails})`,
+      /** Before the proof is read, when the session does not know an address of a login. */
+      eachLoginEmail: 'the email address of each login',
+      /** Before the proof is read, for an account with no known login. */
+      someEmail: 'your email address',
+      name: 'your name',
+      picture: 'a link to your profile photo',
+      accounts: (count: number, logins: string) => `your ${logins} ${count === 1 ? 'account number' : 'account numbers'}`,
+    },
+    leavesNothingElse: 'Nothing else: no other photo, no location, no contacts.',
+    platforms: { ios: 'iOS', android: 'Android', web: 'the web' },
+    send: 'Send',
+    sending: 'Sending…',
+    sent: 'Sent. Thank you!',
+    sentWithEmail: (email: string) => `If we need to know more, we write to ${email}.`,
+    sentWithoutEmail: 'You left no email, so we cannot answer you.',
+    reference: 'Your reference',
+    referenceLabel: (reference: string) => `Your reference: ${reference}`,
+    referenceHelp:
+      'To ask us to delete this message later, send us this reference. Gauges does not keep it after you close this screen, so copy it now.',
+    copyReference: 'Copy reference',
+    referenceCopied: 'Reference copied',
+    /** Shown on the copy button for 2 seconds; screen readers hear `referenceCopied`. */
+    referenceCopiedShort: 'Copied',
+    failed: 'Could not send. Try again. If the first try reached us, we still get your message only once.',
+    /** The app cannot always tell no network from a service that does not answer: this text is true in both cases. */
+    offline: 'Could not reach Gauges. Your message stays here. Check your connection, then try again.',
+    rateLimited: 'Too many messages for now. Your message stays here. Try again in an hour. If it still does not go, try again tomorrow.',
+    unsavedTitle: 'Discard your message?',
+    unsavedBody: 'It is not saved on this phone.',
+    unsavedBodyWeb: 'It is not saved on this device.',
+    discard: 'Discard',
+    keepWriting: 'Keep writing',
+  },
+
   /** The links to the static pages of the website, in Settings and on the start screen. */
   links: {
     privacy: 'Privacy policy',

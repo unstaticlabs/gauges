@@ -188,6 +188,7 @@ export function webAuthPort(auth: Auth, options: WebAuthOptions): AuthPort {
       else await reauthenticateWithPopup(user, providerObject(provider));
     },
     deleteUser: () => deleteUser(requireUser()),
+    idToken: async () => requireUser().getIdToken(),
   };
   return options.allowAnonymous ? port : withoutAnonymous(port);
 }

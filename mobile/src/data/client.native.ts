@@ -7,6 +7,7 @@ import {
   type AuthProvider,
   type User,
   getAuth,
+  getIdToken,
   linkWithCredential,
   linkWithPopup,
   OAuthProvider,
@@ -215,6 +216,7 @@ function createNativeRepository(): Repository {
       await deleteUser(requireUser());
       await signOutOfProviders();
     },
+    idToken: async () => getIdToken(requireUser()),
   };
 
   const platform: Platform = {
