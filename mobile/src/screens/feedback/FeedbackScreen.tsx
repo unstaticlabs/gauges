@@ -15,7 +15,7 @@ import { fonts, useTheme } from '@/ui/theme';
 
 import { Section } from '../Section';
 import { sendAnnouncement, STATUS_TEXT, supportCodeAnnouncement } from './announce';
-import { canSend, editDraft, finishSending, type FormState, type FormStatus, openForm, startSending } from './draft';
+import { canSend, editDraft, type FormState, type FormStatus, openForm } from './draft';
 import { type ProofContents, readProof, shownProof } from './proof';
 import {
   buildFeedbackRequest,
@@ -29,7 +29,7 @@ import {
   MESSAGE_MAX_LENGTH,
   MESSAGE_WARN_AT,
 } from './request';
-import { sendFeedback } from './send';
+import { createSubmitter } from './submit';
 import { useAnnouncer } from './useAnnouncer';
 
 const MAX_WIDTH = 640;
@@ -98,14 +98,15 @@ function FeedbackForm({ url }: { url: string }) {
   const keyboardHeight = useAndroidKeyboardHeight();
   const [form, setForm] = useState<FormState>(() => openForm(randomUUID));
   const [proof, takeProof] = useProofContents();
-  const sending = useRef(false);
+  const [submitter] = useState(createSubmitter);
   const mounted = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Set again here: a Fast Refresh runs the cleanup, then this effect again.
+    mounted.current = true;
+    return () => {
       mounted.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const draftHasContent = form.draft.message.trim() !== '' || form.draft.email.trim() !== '';
   const { leave } = useDiscardPrompt(draftHasContent && form.status !== 'sent');
@@ -115,22 +116,19 @@ function FeedbackForm({ url }: { url: string }) {
   const edit = (patch: Partial<FeedbackDraft>) => setForm((current) => editDraft(current, patch, randomUUID));
 
   const send = async () => {
-    // One request for each tap, also on a fast double tap.
-    if (sending.current) return;
-    const next = startSending(form, FEEDBACK_CONTEXT);
-    if (next === form || !next.prepared) return;
-    sending.current = true;
-    setForm(next);
-    // The proof goes to the configured address only, and stays inside `sendFeedback`.
-    const outcome = await sendFeedback({
-      url,
-      getProof: () => getRepository().signInProof(),
-      onProof: takeProof,
-      request: next.prepared,
-      fetch: (input, init) => fetch(input, init),
-    });
-    sending.current = false;
-    if (mounted.current) setForm((current) => finishSending(current, outcome, randomUUID));
+    const finish = await submitter.submit(
+      form,
+      {
+        url,
+        context: FEEDBACK_CONTEXT,
+        getProof: () => getRepository().signInProof(),
+        onProof: takeProof,
+        fetch: (input, init) => fetch(input, init),
+        newReference: randomUUID,
+      },
+      setForm,
+    );
+    if (finish && mounted.current) setForm(finish);
   };
 
   return (

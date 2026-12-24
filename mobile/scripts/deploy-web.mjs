@@ -26,7 +26,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { bundleHasFeedbackUrl, feedbackOrigin as readFeedbackOrigin } from './feedback-origin.mjs';
+import { bundleHasFeedbackUrl, feedbackOrigin as readFeedbackOrigin, releaseFeedbackUrl } from './feedback-origin.mjs';
 import { findComments, findPlaceholders, isStaticPage } from './static-pages.mjs';
 
 const EMULATOR_VAR = 'EXPO_PUBLIC_FIREBASE_EMULATOR_HOST';
@@ -120,8 +120,10 @@ if (!/^[a-z0-9.-]+$/.test(authDomain)) fail(`EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN "$
 
 // The feedback endpoint is optional. When it is set, the website must use
 // https for it, and the browser must be allowed to reach its origin.
+// The script reads the address with the loader of Expo, so that it checks
+// the address that the bundle will hold.
 const FEEDBACK_VAR = 'EXPO_PUBLIC_FEEDBACK_URL';
-const feedbackRaw = process.env[FEEDBACK_VAR] || env[FEEDBACK_VAR] || '';
+const feedbackRaw = releaseFeedbackUrl(root);
 const feedbackUrl = feedbackRaw.trim();
 let feedbackOrigin = '';
 if (feedbackUrl) {
@@ -156,7 +158,7 @@ const hostingConfig = hostingTemplate
   .split(AUTH_PLACEHOLDER)
   .join(authDomain)
   .split(FEEDBACK_PLACEHOLDER)
-  .join(feedbackOrigin ? ` ${feedbackOrigin}` : '');
+  .join(feedbackOrigin);
 const DEPLOY_CONFIG = 'firebase.deploy.json';
 writeFileSync(join(root, DEPLOY_CONFIG), hostingConfig);
 const DEPLOY_ARGS = ['firebase-tools@latest', 'deploy', '--only', 'hosting', '--project', projectId, '--config', DEPLOY_CONFIG];

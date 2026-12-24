@@ -7,7 +7,7 @@
 // sign, and upload nothing, and they never read a real .env.local.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -50,6 +50,9 @@ function setup({ env = [], keyFile = true } = {}) {
   const mobile = join(root, 'mobile');
   mkdirSync(join(mobile, 'scripts'), { recursive: true });
   copyFileSync(SCRIPT, join(mobile, 'scripts', 'build-ios.sh'));
+  // The check of the feedback address reads the env files with the loader of Expo.
+  copyFileSync(join(dirname(SCRIPT), 'feedback-origin.mjs'), join(mobile, 'scripts', 'feedback-origin.mjs'));
+  symlinkSync(join(dirname(SCRIPT), '..', 'node_modules'), join(mobile, 'node_modules'));
   writeFileSync(join(mobile, 'app.json'), JSON.stringify({ expo: { version: '2.1.0', ios: { buildNumber: '42' } } }));
   writeFileSync(join(mobile, 'package.json'), '{}');
   writeFileSync(join(mobile, 'GoogleService-Info.plist'), 'plist');
@@ -70,9 +73,12 @@ function setup({ env = [], keyFile = true } = {}) {
 }
 
 function run(ctx, args, extraEnv = {}) {
+  const env = { ...process.env, PATH: `${ctx.bin}:${process.env.PATH}`, FAKE_LOG: ctx.log };
+  // A value in the shell of the developer must not change the result of a test.
+  delete env.EXPO_PUBLIC_FEEDBACK_URL;
   const result = spawnSync('sh', [join(ctx.mobile, 'scripts', 'build-ios.sh'), ...args], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${ctx.bin}:${process.env.PATH}`, FAKE_LOG: ctx.log, ...extraEnv },
+    env: { ...env, ...extraEnv },
   });
   const calls = existsSync(ctx.log) ? readFileSync(ctx.log, 'utf8').trim().split('\n') : [];
   return { status: result.status, out: `${result.stdout}${result.stderr}`, calls };
@@ -176,7 +182,7 @@ test('still refuses demo mode, also with --upload', () => {
 
 test('refuses a feedback address that is not https, from .env.local or from the shell', () => {
   const fromFile = setup({ env: ['EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] });
-  const file = run(fromFile, [], { EXPO_PUBLIC_FEEDBACK_URL: '' });
+  const file = run(fromFile, []);
   assert.equal(file.status, 1);
   assert.match(file.out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
   assert.ok(!file.calls.some((c) => c.startsWith('xcodebuild')), 'nothing is built');
@@ -190,7 +196,30 @@ test('refuses a feedback address that is not https, from .env.local or from the 
 test('builds with an https feedback address, or with none', () => {
   for (const env of [['EXPO_PUBLIC_FEEDBACK_URL=https://feedback.example.com/v1'], ['EXPO_PUBLIC_FEEDBACK_URL='], []]) {
     const ctx = setup({ env });
-    const { status, out } = run(ctx, [], { EXPO_PUBLIC_FEEDBACK_URL: '' });
+    const { status, out } = run(ctx, []);
     assert.equal(status, 0, out);
   }
+});
+
+test('reads the feedback address as Expo does: the last line, the export form, and .env.production.local', () => {
+  const cases = [
+    { env: ['EXPO_PUBLIC_FEEDBACK_URL=', 'EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] },
+    { env: ['export EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] },
+    { env: [' EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] },
+    { file: '.env.production.local', line: 'EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback' },
+  ];
+  for (const { env = [], file, line } of cases) {
+    const ctx = setup({ env });
+    if (file) writeFileSync(join(ctx.mobile, file), `${line}\n`);
+    const { status, out, calls } = run(ctx, []);
+    assert.equal(status, 1, `${JSON.stringify({ env, file })}\n${out}`);
+    assert.match(out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
+    assert.ok(!calls.some((c) => c.startsWith('xcodebuild')), 'nothing is built');
+  }
+});
+
+test('an empty feedback address in the shell wins over .env.local, as in Expo', () => {
+  const ctx = setup({ env: ['EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] });
+  const { status, out } = run(ctx, [], { EXPO_PUBLIC_FEEDBACK_URL: '' });
+  assert.equal(status, 0, out);
 });

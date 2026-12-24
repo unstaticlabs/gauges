@@ -14,7 +14,7 @@ function filledForm(next = references()): FormState {
   return editDraft(openForm(next), { message: 'The reminder came at the wrong time.' }, next);
 }
 
-describe('the reference (AC2)', () => {
+describe('the reference', () => {
   it('is made when the form opens', () => {
     expect(openForm(references()).reference).toBe('ref-1');
   });
@@ -105,7 +105,7 @@ describe('the reference (AC2)', () => {
   });
 });
 
-describe('each answer leads to its state, and the draft stays (AC4)', () => {
+describe('each answer leads to its state, and the draft stays', () => {
   it.each<[SendOutcome, FormState['status']]>([
     ['rateLimited', 'rateLimited'],
     ['failed', 'failed'],

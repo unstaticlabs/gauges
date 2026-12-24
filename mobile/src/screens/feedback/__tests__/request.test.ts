@@ -32,7 +32,7 @@ const draft = (patch: Partial<FeedbackDraft> = {}): FeedbackDraft => ({
 /** The keys of the JSON body, in order. */
 const bodyKeys = (body: string) => Object.keys(JSON.parse(body) as object);
 
-describe('the request and "What leaves your phone" come from one object (AC1)', () => {
+describe('the request and "What leaves your phone" come from one object', () => {
   const cases: [string, FeedbackDraft][] = [
     ['with the support code, no email', draft()],
     ['without the support code', draft({ includeSupportCode: false })],

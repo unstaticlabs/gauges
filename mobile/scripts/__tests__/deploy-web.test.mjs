@@ -7,7 +7,7 @@
 // never build or deploy, and they never read a real .env.local.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -29,22 +29,24 @@ const ENV_LOCAL = [
 ];
 
 const HOSTING = JSON.stringify({
-  hosting: { headers: [{ source: '**', headers: [{ key: 'CSP', value: 'https://${FIREBASE_AUTH_DOMAIN}${FEEDBACK_ORIGIN}' }] }] },
+  hosting: { headers: [{ source: '**', headers: [{ key: 'CSP', value: 'connect-src https://${FIREBASE_AUTH_DOMAIN} ${FEEDBACK_ORIGIN};' }] }] },
 });
 
 const page = (body) =>
   `<!doctype html>\n<html lang="en">\n<head>\n<meta name="gauges-static-page" content="legal">\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
 
 /** Makes a folder with the script, a fake config, the given pages, and the stand-in npx. */
-function setup(pages) {
+function setup(pages, envLines = []) {
   const root = mkdtempSync(join(tmpdir(), 'deploy-web-'));
   roots.push(root);
   const mobile = join(root, 'mobile');
   mkdirSync(join(mobile, 'scripts'), { recursive: true });
   for (const name of FILES) copyFileSync(join(SCRIPTS, name), join(mobile, 'scripts', name));
+  // The script reads the feedback address with the loader of Expo.
+  symlinkSync(join(SCRIPTS, '..', 'node_modules'), join(mobile, 'node_modules'));
   mkdirSync(join(mobile, 'public'));
   for (const [name, body] of Object.entries(pages)) writeFileSync(join(mobile, 'public', name), page(body));
-  writeFileSync(join(mobile, '.env.local'), `${ENV_LOCAL.join('\n')}\n`);
+  writeFileSync(join(mobile, '.env.local'), `${[...ENV_LOCAL, ...envLines].join('\n')}\n`);
   writeFileSync(join(mobile, '.firebaserc'), JSON.stringify({ projects: { default: 'example-project' } }));
   writeFileSync(join(mobile, 'firebase.json'), HOSTING);
   const bin = join(root, 'bin');
@@ -92,4 +94,17 @@ test('goes on to the build when no page holds a mark', () => {
   assert.match(calls[0] ?? '', /^npx expo export --platform web/);
   // The stand-in build fails, so nothing is deployed.
   assert.ok(!calls.some((call) => call.includes('firebase-tools')), calls.join('\n'));
+});
+
+test('reads the feedback address as Expo does, and refuses http before the build', () => {
+  for (const lines of [
+    ['export EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'],
+    ['EXPO_PUBLIC_FEEDBACK_URL=', 'EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'],
+  ]) {
+    const ctx = setup({ 'support.html': '<p>Write to us.</p>' }, lines);
+    const { status, out, calls } = run(ctx);
+    assert.equal(status, 1, out);
+    assert.match(out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
+    assert.ok(!calls.some((c) => c.includes('expo export')), 'nothing is built');
+  }
 });

@@ -66,7 +66,7 @@ async function fixedServer(handler: http.RequestListener): Promise<{ url: string
   };
 }
 
-describe('a lost answer, then "Try again" (AC3)', () => {
+describe('a lost answer, then "Try again"', () => {
   it('the server gets the same reference and the same bytes twice, and the form ends on "Sent"', async () => {
     server.setMode('drop-first');
     const form = editDraft(openForm(uuid), { message: 'The reminder came at the wrong time.' }, uuid);
@@ -109,7 +109,7 @@ describe('a lost answer, then "Try again" (AC3)', () => {
   });
 });
 
-describe('each answer leads to its outcome (AC4)', () => {
+describe('each answer leads to its outcome', () => {
   it('created: sent', async () => {
     const req = request();
     expect(await send(req)).toBe('sent');
@@ -291,6 +291,27 @@ describe('the line before Send never names less than the proof that leaves', () 
     expect(namesAll(lineBeforeSend, claimsOf(received))).toEqual([]);
     // Then the line names exactly the proof that was read.
     expect(proofText(shownProof(readProof(received), session))).toBe(proofText(readProof(received)!));
+  });
+
+  it('names each address when each login has one', () => {
+    const both: AuthUser = {
+      ...session,
+      logins: [
+        { provider: 'google', email: 'sam@example.com' },
+        { provider: 'apple', email: 'k7p2x9@privaterelay.appleid.com' },
+      ],
+    };
+    const lineBeforeSend = proofText(shownProof(null, both));
+    for (const email of ['sam@example.com', 'k7p2x9@privaterelay.appleid.com']) {
+      const claims = {
+        email,
+        firebase: { identities: { 'google.com': ['g'], 'apple.com': ['a'], email: [email] }, sign_in_provider: 'google.com' },
+        sub: 'u',
+      };
+      expect({ email, missing: namesAll(lineBeforeSend, claims) }).toEqual({ email, missing: [] });
+    }
+    expect(lineBeforeSend).toContain('sam@example.com');
+    expect(lineBeforeSend).toContain('k7p2x9@privaterelay.appleid.com');
   });
 
   it('holds for each proof that this session can send', () => {

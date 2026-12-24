@@ -181,9 +181,14 @@ app builds the list and the request from the same object
 
 Without the setting, Settings shows no feedback section. The address is a
 setting of the deployment, never a value in the code. It must use https,
-because each request carries the sign-in proof of the user. The app
-accepts plain http only to this computer (`localhost`, `127.x.x.x`,
-`[::1]`), for tests.
+because each request carries the sign-in proof of the user. Only a
+development build (`__DEV__`, for example `npx expo start`) accepts plain
+http, and only to this computer (`localhost`, `127.x.x.x`, `[::1]`), for
+tests. A release build refuses it whatever its env files say. The release
+builds (`npm run build:ios`, `npm run build:android`) and `npm run
+deploy:web` also stop early on an address that is not https: they read the
+env files with the loader of Expo (`scripts/feedback-origin.mjs`), so they
+check the value that the bundle will hold.
 
 The draft stays in the open form only. The app never writes it to the
 device, and it goes when the form closes.
