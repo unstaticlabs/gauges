@@ -65,7 +65,9 @@ that route to the home screen, and its bundle does not contain the preview.
   library makes its image at that size times the scale of the screen. The
   size in points is computed in double precision, so that it gives back
   exactly the pixels; the size of the view, which the layout keeps in
-  single precision, can be a pixel off.
+  single precision, can be a pixel off. On iOS, the size check therefore
+  covers the size of the file asked from the library, and the scale of the
+  screen; it no longer depends on the size of the view in the layout.
 
 ## The copy of the picked image
 
@@ -88,7 +90,8 @@ copy of the picker, or a delete that failed.
 A copy can stay when the app does not get the chance to delete it: the
 system stops the app, the app crashes, or the user closes it while a
 screenshot is in the form; or the field closes while the picker is open.
-`clearPickedImages` empties the whole folder `<cache>/ImagePicker/`. The
+`clearPickedImages` deletes each copy with a simple name in the folder
+`<cache>/ImagePicker/`, and counts what is left (see below). The
 development preview calls it when it opens. It is exported for the
 feedback form, which does not show the screenshot yet.
 

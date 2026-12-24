@@ -39,5 +39,8 @@ describe('isPickerCopy', () => {
     expect(isPickerCopy(`${CACHE}ImagePicker/0F6C`, CACHE)).toBe(false);
     expect(isPickerCopy(`${CACHE}ImagePicker/0F6C.tar.jpeg`, CACHE)).toBe(false);
     expect(isPickerCopy(`${CACHE}ImagePicker/..`, CACHE)).toBe(false);
+    // A name with an underscore or a space.
+    expect(isPickerCopy(`${CACHE}ImagePicker/0F6C_1D2E.jpeg`, CACHE)).toBe(false);
+    expect(isPickerCopy(`${CACHE}ImagePicker/0F6C 1D2E.jpeg`, CACHE)).toBe(false);
   });
 });

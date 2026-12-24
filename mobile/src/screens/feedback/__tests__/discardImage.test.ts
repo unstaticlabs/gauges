@@ -5,6 +5,8 @@ const FOLDER = `${CACHE}ImagePicker/`;
 
 /** The files of a fake device, by their address. */
 const mockFiles = new Set<string>();
+/** The files that the fake device keeps: their delete does nothing, and throws nothing. */
+const mockKept = new Set<string>();
 
 jest.mock('expo-file-system', () => {
   class File {
@@ -16,7 +18,8 @@ jest.mock('expo-file-system', () => {
       return mockFiles.has(this.uri);
     }
     delete() {
-      if (!mockFiles.delete(this.uri)) throw new Error('No such file');
+      if (!mockFiles.has(this.uri)) throw new Error('No such file');
+      if (!mockKept.has(this.uri)) mockFiles.delete(this.uri);
     }
   }
   class Directory {
@@ -50,6 +53,7 @@ const IN_SUBFOLDER = `${FOLDER}sub/photo.jpg`;
 
 beforeEach(() => {
   mockFiles.clear();
+  mockKept.clear();
   for (const path of [COPY, OTHER_COPY, ...ELSEWHERE]) mockFiles.add(path);
 });
 
@@ -74,6 +78,12 @@ describe('discardPickedImage', () => {
     // A copy already gone.
     mockFiles.delete(COPY);
     await expect(discardPickedImage({ uri: COPY })).resolves.toBe(true);
+  });
+
+  it('answers false when the copy is still there after the delete', async () => {
+    mockKept.add(COPY);
+    await expect(discardPickedImage({ uri: COPY })).resolves.toBe(false);
+    expect(mockFiles.has(COPY)).toBe(true);
   });
 });
 
