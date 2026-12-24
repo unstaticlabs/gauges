@@ -67,13 +67,19 @@ function isLoopback(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(hostname);
 }
 
+// Metro sets `__DEV__`: true in a development build, false in a release
+// build. Node.js does not set it; there, this reads as a release build.
+declare const __DEV__: boolean | undefined;
+const isDevelopmentBuild = () => typeof __DEV__ !== 'undefined' && __DEV__ === true;
+
 /**
  * Reads the address of the feedback endpoint. It gives `null` when the
  * value is empty or not safe to use: then Settings shows no "Help and
  * feedback" section. The address must use https, because the request
  * carries the sign-in proof. Plain http is allowed only to this computer,
- * for tests with the example service (`scripts/feedback-server.ts`). An
- * address with a user name or a password is refused.
+ * and only in a development build, for tests with the example service
+ * (`scripts/feedback-server.ts`): a release build refuses it, whatever its
+ * env files say. An address with a user name or a password is refused.
  */
 export function feedbackUrl(raw: string | undefined): string | null {
   const value = raw?.trim();
@@ -85,7 +91,8 @@ export function feedbackUrl(raw: string | undefined): string | null {
     return null;
   }
   if (url.username || url.password) return null;
-  if (url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback(url.hostname))) return url.href;
+  if (url.protocol === 'https:') return url.href;
+  if (url.protocol === 'http:' && isLoopback(url.hostname) && isDevelopmentBuild()) return url.href;
   return null;
 }
 

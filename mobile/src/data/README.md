@@ -24,7 +24,7 @@ await repo.markDone(gaugeId);
 | `providers.ts` | The names of the login providers, and the user conversion. |
 | `nativeLogin.ts` | Gets the Google and Apple credentials on iOS and Android. |
 | `invite.ts` | Builds and reads invite links. |
-| `config.ts` | The settings of the deployment (`EXPO_PUBLIC_*` variables), demo mode, the emulator switch, and the address of the feedback endpoint (`FEEDBACK_URL`: `null` when it is not set, or when it is neither https nor http to this computer, for tests). |
+| `config.ts` | The settings of the deployment (`EXPO_PUBLIC_*` variables), demo mode, the emulator switch, and the address of the feedback endpoint (`FEEDBACK_URL`: `null` when it is not set, or when it is not https; a development build also takes http to this computer, for tests). |
 | `client.native.ts` | The iOS and Android driver (React Native Firebase, offline cache). |
 | `client.web.ts` | The web driver (Firebase JS SDK). |
 | `client.ts` | Lets TypeScript resolve `./client`. Metro picks the platform file. |

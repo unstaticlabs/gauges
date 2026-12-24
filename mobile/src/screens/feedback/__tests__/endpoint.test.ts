@@ -28,8 +28,9 @@ describe('the address of the feedback endpoint (AC5, https only)', () => {
   });
 
   it.each(['http://localhost:8787/feedback', 'http://127.0.0.1:8787/feedback', 'http://[::1]:8787/feedback'])(
-    'takes http to this computer only, for tests: %s',
+    'takes http to this computer only, for tests, in a development build: %s',
     (raw) => {
+      expect(__DEV__).toBe(true);
       expect(feedbackUrl(raw)).toBe(raw);
     },
   );
@@ -37,6 +38,30 @@ describe('the address of the feedback endpoint (AC5, https only)', () => {
   it('refuses http to a name that only starts like this computer', () => {
     expect(feedbackUrl('http://localhost.example.com/feedback')).toBeNull();
     expect(feedbackUrl('http://127.0.0.1.example.com/feedback')).toBeNull();
+  });
+});
+
+describe('the address of the feedback endpoint in a release build', () => {
+  // Metro sets `__DEV__` to false in a release build, on iOS, Android, and the web.
+  const globals = globalThis as { __DEV__?: boolean };
+  let before: boolean | undefined;
+  beforeEach(() => {
+    before = globals.__DEV__;
+    globals.__DEV__ = false;
+  });
+  afterEach(() => {
+    globals.__DEV__ = before;
+  });
+
+  it.each(['http://localhost:8787/feedback', 'http://127.0.0.1:8787/feedback', 'http://[::1]:8787/feedback'])(
+    'refuses http, also to this computer: %s',
+    (raw) => {
+      expect(feedbackUrl(raw)).toBeNull();
+    },
+  );
+
+  it('takes an https address', () => {
+    expect(feedbackUrl('https://feedback.example.com/v1/feedback')).toBe('https://feedback.example.com/v1/feedback');
   });
 });
 

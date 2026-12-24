@@ -50,9 +50,13 @@ for name in EXPO_PUBLIC_FIREBASE_API_KEY EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PU
 done
 grep -q '^EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=' .env.local && stop ".env.local sets EXPO_PUBLIC_FIREBASE_EMULATOR_HOST. Remove the line."
 # The feedback endpoint is optional. Each message carries the sign-in proof
-# of the user, so a release build must use https. The value of the shell
-# wins over .env.local, as in Expo.
-FEEDBACK_URL=${EXPO_PUBLIC_FEEDBACK_URL:-$(sed -n 's/^EXPO_PUBLIC_FEEDBACK_URL=//p' .env.local | head -n 1 | sed "s/^[\"']//; s/[\"']\$//")}
+# of the user, so a release build must use https. The app refuses http in a
+# release build too; this check stops the build before it starts. It reads
+# the env files with the loader of Expo, so it checks the address that the
+# build will hold, from any .env* file. The value of the shell wins, as in
+# Expo.
+FEEDBACK_URL=$(node scripts/feedback-origin.mjs --release-url) ||
+  stop "Could not read EXPO_PUBLIC_FEEDBACK_URL from the env files. Run 'npm ci' first."
 case "$FEEDBACK_URL" in
   ''|https://*) ;;
   *) stop "EXPO_PUBLIC_FEEDBACK_URL must be an https address in a release build." ;;

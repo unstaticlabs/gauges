@@ -183,7 +183,10 @@ Without the setting, Settings shows no feedback section. The address is a
 setting of the deployment, never a value in the code. It must use https,
 because each request carries the sign-in proof of the user. The app
 accepts plain http only to this computer (`localhost`, `127.x.x.x`,
-`[::1]`), for tests.
+`[::1]`), for tests, and only in a development build (`npx expo start`).
+The release builds refuse a feedback address that is not https: the app
+then shows no feedback section, whatever env file sets the address, and
+`npm run build:ios` and `npm run build:android` stop before the build.
 
 The draft stays in the open form only. The app never writes it to the
 device, and it goes when the form closes.

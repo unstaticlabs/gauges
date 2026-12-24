@@ -1,7 +1,13 @@
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
 /**
- * The checks of the feedback address for `deploy-web.mjs`. The origin of
- * the address goes into the Content-Security-Policy of the website, so it
- * must hold only the characters of a host name and an optional port.
+ * The checks of the feedback address for `deploy-web.mjs`, and the address
+ * that a release build holds, for `build-ios.sh` and `build-android.sh`.
+ * The origin of the address goes into the Content-Security-Policy of the
+ * website, so it must hold only the characters of a host name and an
+ * optional port.
  */
 
 /** The same host name test as for the auth domain, plus an optional port. */
@@ -36,4 +42,30 @@ export function feedbackOrigin(raw) {
  */
 export function bundleHasFeedbackUrl(bundle, raw) {
   return [raw, raw.trim()].some((value) => value !== '' && bundle.includes(JSON.stringify(value).slice(1, -1)));
+}
+
+const FEEDBACK_VAR = 'EXPO_PUBLIC_FEEDBACK_URL';
+
+/**
+ * The feedback address that a release build of the project at `root` puts
+ * into the app. It reads the env files with the loader of the Expo CLI
+ * (`@expo/env`, in production mode), so it sees what the build sees: each
+ * `.env*` file of a release build, the last value of a key written twice,
+ * the `export` form, and spaces around "=". A value of the shell wins,
+ * also an empty one, as in Expo.
+ */
+export function releaseFeedbackUrl(root, systemEnv = process.env) {
+  if (systemEnv[FEEDBACK_VAR] !== undefined) return systemEnv[FEEDBACK_VAR].trim();
+  const fromProject = createRequire(join(root, 'package.json'));
+  const fromExpo = createRequire(fromProject.resolve('expo/package.json'));
+  const fromCli = createRequire(fromExpo.resolve('@expo/cli/package.json'));
+  const { parseProjectEnv } = fromCli('@expo/env');
+  const { env } = parseProjectEnv(root, { mode: 'production', silent: true, systemEnv });
+  return (env[FEEDBACK_VAR] ?? '').trim();
+}
+
+// `node scripts/feedback-origin.mjs --release-url`, run in mobile/ by the
+// release builds: prints the address that the build will hold, or nothing.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === '--release-url') {
+  process.stdout.write(releaseFeedbackUrl(process.cwd()));
 }
