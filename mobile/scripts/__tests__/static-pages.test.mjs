@@ -70,6 +70,20 @@ test('finds the marks of facts to give before publication', () => {
   assert.deepEqual(findPlaceholders('<p>See [1] and [the list: below].</p>'), []);
 });
 
+test('finds a mark that a line break cuts, and gives it on one line', () => {
+  const cut = page.replace(
+    '<p>Text</p>',
+    '<p>Our host [HOST NAME AND\n  COUNTRY: TO BE GIVEN BEFORE\n  PUBLICATION].</p>\n<p>Last update: [DATE OF PUBLICATION: TO\r\nBE SET WHEN PUBLISHED]</p>',
+  );
+  assert.deepEqual(findPlaceholders(cut), [
+    '[HOST NAME AND COUNTRY: TO BE GIVEN BEFORE PUBLICATION]',
+    '[DATE OF PUBLICATION: TO BE SET WHEN PUBLISHED]',
+  ]);
+  // A mark starts at the last "[" before it, and never takes in a closed bracket.
+  assert.deepEqual(findPlaceholders('<p>See [1] or [a\nlist [HOST: TO BE\nGIVEN]</p>'), ['[HOST: TO BE GIVEN]']);
+  assert.deepEqual(findPlaceholders('<p>[the list:\nbelow] and [notes:\nto be read]</p>'), []);
+});
+
 // These checks read the sentences, so they pass with a mark or with the
 // real fact. `scripts/deploy-web.mjs` refuses to publish a page with a mark.
 test('the pages say where feedback goes, who reads it, and what stays', () => {

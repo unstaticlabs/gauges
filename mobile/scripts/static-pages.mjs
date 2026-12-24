@@ -28,10 +28,15 @@ export function findComments(text) {
  * A visible mark that holds the place of a fact to give before the pages go
  * online, for example `[HOST NAME AND COUNTRY: TO BE GIVEN BEFORE
  * PUBLICATION]` or `[DATE OF PUBLICATION: TO BE SET WHEN PUBLISHED]`.
+ * A line break can cut a mark anywhere, also between "TO" and "BE". A mark
+ * holds no other bracket, so it starts at the last "[" before it.
  */
-const PLACEHOLDER = /\[[^\]\n]*:\s*TO BE [^\]\n]*\]/g;
+const PLACEHOLDER = /\[[^[\]]*:\s*TO\s+BE\s[^[\]]*\]/g;
 
-/** The marks of the text that are still to fill in before publication. */
+/**
+ * The marks of the text that are still to fill in before publication. Each
+ * mark is given on one line, with single spaces.
+ */
 export function findPlaceholders(text) {
-  return text.match(PLACEHOLDER) ?? [];
+  return (text.match(PLACEHOLDER) ?? []).map((mark) => mark.replace(/\s+/g, ' '));
 }
