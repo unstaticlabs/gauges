@@ -8,6 +8,7 @@ import { clearPickedImages, countPickedImages } from './discardImage';
 import type { EncodedImage } from './imageSize';
 import type { ScreenshotDraft } from './markup';
 import { useImageMerger } from './mergeImage';
+import { pickImage } from './pickImage';
 import { discardScreenshot, ScreenshotField } from './ScreenshotField';
 
 /** The state of the folder of the picker, for a person who tries the page on a phone. */
@@ -29,6 +30,7 @@ export function MarkupPreview() {
   const [result, setResult] = useState<EncodedImage | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [lastDelete, setLastDelete] = useState<string | null>(null);
   const [folder, setFolder] = useState<number | null>(null);
   const merger = useImageMerger();
@@ -46,6 +48,21 @@ export function MarkupPreview() {
     latest.current = draft;
   }, [draft]);
   useEffect(() => () => void discardScreenshot(latest.current), []);
+
+  // The page has no Send: the picked image goes in as it comes.
+  const add = async () => {
+    setAdding(true);
+    try {
+      const image = await pickImage();
+      if (!image) return false;
+      setDraft({ image, marks: [] });
+      setResult(null);
+      setFolder(countPickedImages());
+      return true;
+    } finally {
+      setAdding(false);
+    }
+  };
 
   const check = async () => {
     if (!draft) return;
@@ -71,6 +88,8 @@ export function MarkupPreview() {
       </Text>
       <ScreenshotField
         value={draft}
+        onAdd={add}
+        adding={adding}
         onChange={(value) => {
           setDraft(value);
           setResult(null);

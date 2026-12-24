@@ -25,6 +25,7 @@ screen, and its bundle does not contain the preview.
 | `mergeImage.tsx` | The merge on the phone: a view off the screen, and a snapshot with `react-native-view-shot`. |
 | `mergeImage.web.tsx` | The merge on the web: a canvas in memory. |
 | `MarkupPreview.tsx` | Development only: the field alone, a check of the merge, and the state of the folder of the picker. The route `/dev/markup` shows it. |
+| `pick.ts` | What one tap on "Add a screenshot" does, without React: Send waits for the end of the pick, and an image that comes when the form cannot take it changes nothing and loses its copy. |
 | `submit.ts` | What one tap on Send does, without React: the merge if the content has no request yet, the request built one time, the send, and the answer. One send at a time. |
 | `cleanup.ts` | What the form deletes of a screenshot, and when. |
 | `ActivityBar.tsx` | The bar that shows that a send with a screenshot runs, with no percentage. |
@@ -85,6 +86,15 @@ screen, and its bundle does not contain the preview.
   message, the form says so above Send.
 - While the merge and the request run, Send, "Add a screenshot", "Edit
   the marks", and "Remove" are off. The preview stays.
+- From the press on "Add a screenshot" until the image is in the form,
+  Send is off, and "Add a screenshot" shows that it works. On an iPhone,
+  the picker closes before the image is ready, so this can last a moment
+  after the picker closed. A cancel, or an image that cannot be opened,
+  gives Send back.
+- An image that comes when the form cannot take it (a send runs, the
+  message is sent, or the form closed) changes nothing: after "Sent", the
+  "Sent" screen and the reference stay. Its copy is deleted at once
+  (`pick.ts`).
 - The merge fails (the time limit, the screen closes, a merge refused):
   nothing leaves, and no request is kept; the text, the image, and the
   marks stay, and Send tries again. The image stays too large
@@ -102,6 +112,8 @@ picker for nothing else. It deletes that copy with `discardPickedImage`:
 - when the user removes the screenshot ("Remove" in the field or on the
   mark-up screen), or when a new image takes its place;
 - when the picked file cannot be opened;
+- when the picked image comes when the form cannot take it: a send runs,
+  the message is sent, or the form closed (`pick.ts`);
 - when the feedback form closes, and after the message is sent
   (`cleanup.ts`; the development preview deletes it when the page closes).
 
@@ -111,7 +123,8 @@ copy of the picker, or a delete that failed.
 
 A copy can stay when the app does not get the chance to delete it: the
 system stops the app, the app crashes, or the user closes it while a
-screenshot is in the form; or the field closes while the picker is open.
+screenshot is in the form; or the development preview closes while the
+picker is open.
 `clearPickedImages` deletes each copy with a simple name in the folder
 `<cache>/ImagePicker/`, and counts what is left (see below). The app
 calls it when it starts, and the feedback form and the development

@@ -48,8 +48,10 @@ export type FormStatus =
   | 'tooLarge';
 
 /**
- * Each request that carries an image weighs about 1.4 MB in memory: the
- * form keeps at most this many of them in `unconfirmed`.
+ * Each request that carries an image holds it twice in memory, in base64:
+ * in `fields` and in `body`. With an image of 1 MB at most, that is about
+ * 2.8 MB for each request. The form keeps at most this many of them in
+ * `unconfirmed`.
  */
 export const MAX_UNCONFIRMED_IMAGES = 3;
 
@@ -73,6 +75,12 @@ export interface FormState {
   sentReference: string | null;
   /** The email that the sent message carried, or `null`. */
   sentEmail: string | null;
+  /**
+   * `true` from the tap on "Add a screenshot" until the picked image is in
+   * the form, refused, or the pick ends with no image. On an iPhone, the
+   * picker closes before the image is ready. Send cannot start meanwhile.
+   */
+  picking: boolean;
 }
 
 /** Makes a new random reference. The form passes `randomUUID` of `expo-crypto`. */
@@ -88,6 +96,7 @@ export function openForm(newReference: NewReference): FormState {
     status: 'editing',
     sentReference: null,
     sentEmail: null,
+    picking: false,
   };
 }
 
@@ -125,6 +134,7 @@ function changeContent(
     status,
     sentReference: null,
     sentEmail: null,
+    picking: state.picking,
   };
 }
 
@@ -157,11 +167,42 @@ export function editScreenshot(state: FormState, screenshot: ScreenshotDraft | n
 }
 
 /**
- * `true` when Send can start: a message within the limits, and no send
- * running. After "too large", Send stays off until the screenshot changes.
+ * `true` when Send can start: a message within the limits, no send
+ * running, and no pick of an image in progress. After "too large", Send
+ * stays off until the screenshot changes.
  */
 export function canSend(state: FormState): boolean {
-  return !isBusy(state) && state.status !== 'tooLarge' && isSendable(state.draft);
+  return !isBusy(state) && !state.picking && state.status !== 'tooLarge' && isSendable(state.draft);
+}
+
+/**
+ * `true` when the form can take a picked image: no send runs, the message
+ * is not sent, and no screenshot is in the form. An image that comes when
+ * this is `false` changes nothing (see `pick.ts`).
+ */
+export function canTakeScreenshot(state: FormState): boolean {
+  return !isBusy(state) && state.status !== 'sent' && state.screenshot === null;
+}
+
+/** The tap on "Add a screenshot": the pick starts, and Send waits for its end. */
+export function startPicking(state: FormState): FormState {
+  if (state.picking || !canTakeScreenshot(state)) return state;
+  return { ...state, picking: true };
+}
+
+/** The pick ended with no image in the form: Send can start again. */
+export function endPicking(state: FormState): FormState {
+  return state.picking ? { ...state, picking: false } : state;
+}
+
+/**
+ * The picked image, with no marks yet, as the screenshot of the form, and
+ * the end of the pick. `null` when the form cannot take it
+ * (`canTakeScreenshot`): the form stays as it is.
+ */
+export function takeScreenshot(state: FormState, screenshot: ScreenshotDraft, newReference: NewReference): FormState | null {
+  if (!canTakeScreenshot(state)) return null;
+  return endPicking(editScreenshot(state, screenshot, newReference));
 }
 
 /** `true` when Send must merge the screenshot first: a screenshot, and no request kept for this content. */
@@ -237,6 +278,7 @@ export function finishSending(state: FormState, outcome: SendOutcome, newReferen
       status: 'sent',
       sentReference: sent.reference,
       sentEmail: sent.fields.find((field) => field.key === 'email')?.value ?? null,
+      picking: state.picking,
     };
   }
   return { ...state, status: outcome };

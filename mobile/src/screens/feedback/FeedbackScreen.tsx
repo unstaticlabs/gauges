@@ -17,9 +17,12 @@ import { Section } from '../Section';
 import { ActivityBar } from './ActivityBar';
 import { formAnnouncement, statusText, supportCodeAnnouncement } from './announce';
 import { screenshotCleanup } from './cleanup';
+import { discardPickedImage } from './discardImage';
 import { canSend, editDraft, editScreenshot, type FormState, type FormStatus, isBusy, openForm } from './draft';
 import type { ScreenshotDraft } from './markup';
 import { useImageMerger } from './mergeImage';
+import { createPicker } from './pick';
+import { pickImage } from './pickImage';
 import { type ProofContents, readProof, shownProof } from './proof';
 import {
   buildFeedbackRequest,
@@ -120,6 +123,13 @@ function FeedbackForm({ url }: { url: string }) {
   const insets = useSafeAreaInsets();
   const keyboardHeight = useAndroidKeyboardHeight();
   const [form, setForm] = useState<FormState>(() => openForm(randomUUID));
+  // The form as it is now, also before the next render: the submitter and the
+  // picker read it when their wait ends. Each change goes through `write`.
+  const current = useRef(form);
+  const write = (next: FormState) => {
+    current.current = next;
+    setForm(next);
+  };
   const [proof, takeProof] = useProofContents();
   const merger = useImageMerger();
   const mounted = useRef(true);
@@ -139,8 +149,24 @@ function FeedbackForm({ url }: { url: string }) {
   const { announce, region } = useAnnouncer('feedback-live');
   useSendAnnouncement(form.status, form.screenshot !== null, announce);
 
-  const edit = (patch: Partial<FeedbackDraft>) => setForm((current) => editDraft(current, patch, randomUUID));
-  const editShot = (screenshot: ScreenshotDraft | null) => setForm((current) => editScreenshot(current, screenshot, randomUUID));
+  const edit = (patch: Partial<FeedbackDraft>) => write(editDraft(current.current, patch, randomUUID));
+  const editShot = (screenshot: ScreenshotDraft | null) => write(editScreenshot(current.current, screenshot, randomUUID));
+
+  // Send waits for the end of a pick, and an image that comes when the form cannot take it loses its copy at once.
+  const picker = useRef<ReturnType<typeof createPicker> | null>(null);
+  const addShot = async () => {
+    picker.current ??= createPicker({
+      pick: pickImage,
+      read: () => current.current,
+      write: (next) => {
+        if (mounted.current) write(next);
+      },
+      isOpen: () => mounted.current,
+      discard: discardPickedImage,
+      newReference: randomUUID,
+    });
+    return (await picker.current.add()) === 'taken';
+  };
 
   // One merge and one request for each tap, also on a fast double tap: the submitter runs one send at a time.
   // It is made at the first tap; what it calls does not change while the form is open.
@@ -161,13 +187,13 @@ function FeedbackForm({ url }: { url: string }) {
         }),
       newReference: randomUUID,
       onState: (next) => {
-        if (mounted.current) setForm(next);
+        if (mounted.current) write(next);
       },
       isOpen: () => mounted.current,
       // The screenshot left with the message: its copy leaves the device.
       onSent: (screenshot) => void screenshotCleanup.left(screenshot),
     });
-    void submitter.current.submit(form);
+    void submitter.current.submit(current.current);
   };
 
   return (
@@ -190,7 +216,15 @@ function FeedbackForm({ url }: { url: string }) {
         {form.status === 'sent' && form.sentReference ? (
           <SentPanel reference={form.sentReference} email={form.sentEmail} onClose={leave} />
         ) : (
-          <FormFields form={form} proof={proof} onEdit={edit} onScreenshot={editShot} onSend={send} announce={announce} />
+          <FormFields
+            form={form}
+            proof={proof}
+            onEdit={edit}
+            onScreenshot={editShot}
+            onAddScreenshot={addShot}
+            onSend={send}
+            announce={announce}
+          />
         )}
       </View>
       {region}
@@ -204,6 +238,7 @@ function FormFields({
   proof,
   onEdit,
   onScreenshot,
+  onAddScreenshot,
   onSend,
   announce,
 }: {
@@ -211,6 +246,7 @@ function FormFields({
   proof: ProofContents;
   onEdit: (patch: Partial<FeedbackDraft>) => void;
   onScreenshot: (screenshot: ScreenshotDraft | null) => void;
+  onAddScreenshot: () => Promise<boolean>;
   onSend: () => void;
   announce: (text: string) => void;
 }) {
@@ -266,7 +302,13 @@ function FormFields({
         testID="feedback-message"
       />
 
-      <ScreenshotField value={screenshot} onChange={onScreenshot} disabled={busy} />
+      <ScreenshotField
+        value={screenshot}
+        onChange={onScreenshot}
+        onAdd={onAddScreenshot}
+        adding={form.picking}
+        disabled={busy}
+      />
 
       <TextField
         label={t.feedback.email}

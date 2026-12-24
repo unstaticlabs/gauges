@@ -9,11 +9,21 @@ import { discardPickedImage } from './discardImage';
 import { MarkLayer } from './MarkLayer';
 import { confirmRemove, MarkupScreen } from './MarkupScreen';
 import { fitContain, type ScreenshotDraft } from './markup';
-import { pickImage } from './pickImage';
 
 export interface ScreenshotFieldProps {
   value: ScreenshotDraft | null;
+  /** New marks, or none ("Remove"). The picked image comes through `onAdd`. */
   onChange: (value: ScreenshotDraft | null) => void;
+  /**
+   * "Add a screenshot": opens the photo picker, and puts the picked image in
+   * `value`. Resolves `true` when the image is in `value`, then the mark-up
+   * screen opens; `false` when there is none. Rejects when the picker
+   * failed. Call it directly from the press: on the web, browsers open the
+   * file dialog only for a user action.
+   */
+  onAdd: () => Promise<boolean>;
+  /** From the press on "Add a screenshot" until the image is in `value`, or the pick ends: the button shows it works. */
+  adding?: boolean;
   /** Called with the answer of each delete of a copy: `true` when no copy is left. */
   onDiscard?: (deleted: boolean) => void;
   /** While a send runs: "Add a screenshot", "Edit the marks", and "Remove" are off. The preview stays. */
@@ -24,8 +34,9 @@ const PREVIEW_HEIGHT = 160;
 
 /**
  * Deletes what the device keeps of a screenshot: the copy of the picked
- * image (see `discardImage.ts`). The form calls it when it closes and after
- * the message is sent; the field calls it on "Remove".
+ * image (see `discardImage.ts`). The form calls it when it closes, after
+ * the message is sent, and for an image that comes when it cannot take it
+ * (`pick.ts`); the field calls it on "Remove".
  */
 export function discardScreenshot(draft: ScreenshotDraft | null | undefined): Promise<boolean> {
   return discardPickedImage(draft?.image);
@@ -37,7 +48,7 @@ export function discardScreenshot(draft: ScreenshotDraft | null | undefined): Pr
  * a preview with its marks, "Edit the marks", and "Remove". Nothing is
  * picked without a press of the user.
  */
-export function ScreenshotField({ value, onChange, onDiscard, disabled = false }: ScreenshotFieldProps) {
+export function ScreenshotField({ value, onChange, onAdd, adding = false, onDiscard, disabled = false }: ScreenshotFieldProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState(false);
@@ -52,10 +63,7 @@ export function ScreenshotField({ value, onChange, onDiscard, disabled = false }
   const add = async () => {
     setError(false);
     try {
-      const image = await pickImage();
-      if (!image) return;
-      replace({ image, marks: [] });
-      setEditing(true);
+      if (await onAdd()) setEditing(true);
     } catch {
       setError(true);
     }
@@ -75,6 +83,7 @@ export function ScreenshotField({ value, onChange, onDiscard, disabled = false }
           variant="secondary"
           onPress={() => void add()}
           disabled={disabled}
+          busy={adding}
           testID="screenshot-add"
         />
         {/* On the web, the app runs on a computer too: the help does not name the buttons of a phone. */}

@@ -9,7 +9,8 @@ export interface CleanupDeps {
 /**
  * What the feedback form deletes of a screenshot, and when (see "The copy
  * of the picked image" in `README.md`). The field deletes the copy itself
- * on "Remove" and when another image takes its place.
+ * on "Remove" and when another image takes its place; the pick deletes the
+ * copy of an image that the form does not take (`pick.ts`).
  *
  * - `opened`: the form opens, or the app starts. It empties the folder of
  *   the picker, so that a copy left by a crash goes.
