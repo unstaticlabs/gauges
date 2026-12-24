@@ -34,6 +34,7 @@ export function EmojiPicker({ value, onChange }: EmojiPickerProps) {
               key={emoji}
               accessibilityRole="radio"
               accessibilityState={{ checked: selected }}
+              aria-checked={selected}
               accessibilityLabel={emoji}
               onPress={() => {
                 setText('');
