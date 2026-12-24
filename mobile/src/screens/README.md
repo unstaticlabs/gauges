@@ -10,6 +10,7 @@ renders one screen from here.
 | `labels/` | The label row, the label page, the page of gauges with no label, the edit sheet (emoji, name, leave, delete), and the member avatars. |
 | `share/` | The share sheet (QR code and link), the join screen (scan or paste), the name sheet that comes before a share or a join, and the QR scanner. |
 | `settings/` | The name of the user, the labels, the reminders (`RemindersSection`), the archived gauges, the account, and the app version. |
+| `feedback/` | The screenshot of a feedback message: the pick, the mark-up screen, and the merge of the marks into a new image. No screen shows it yet; see `feedback/README.md`. |
 | `account/` | The start screen (the login gate on the web), the login buttons, the Account section of Settings, and the question before a merge. |
 | `AppGate.tsx` | Shows the screens only after sign-in. With no user, it shows the start screen. It also ends a merge that stopped. |
 | `StatusView.tsx` | The full-screen view for loading, an error, or a message. |
