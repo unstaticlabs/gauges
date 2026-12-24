@@ -185,8 +185,10 @@ because each request carries the sign-in proof of the user. The app
 accepts plain http only to this computer (`localhost`, `127.x.x.x`,
 `[::1]`), for tests, and only in a development build (`npx expo start`).
 The release builds refuse a feedback address that is not https: the app
-then shows no feedback section, whatever env file sets the address, and
-`npm run build:ios` and `npm run build:android` stop before the build.
+then shows no feedback section, whatever env file sets the address.
+`npm run build:ios`, `npm run build:android`, and `npm run deploy:web`
+read the address as Expo reads it for the build, and stop before the
+build when it is not https.
 
 The draft stays in the open form only. The app never writes it to the
 device, and it goes when the form closes.

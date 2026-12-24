@@ -7,7 +7,7 @@
 // never build or deploy, and they never read a real .env.local.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -35,16 +35,23 @@ const HOSTING = JSON.stringify({
 const page = (body) =>
   `<!doctype html>\n<html lang="en">\n<head>\n<meta name="gauges-static-page" content="legal">\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
 
-/** Makes a folder with the script, a fake config, the given pages, and the stand-in npx. */
-function setup(pages) {
+/**
+ * Makes a folder with the script, a fake config, the given pages, and the
+ * stand-in npx. `envFiles` adds lines to env files, for example
+ * `{ '.env.local': ['EXPO_PUBLIC_FEEDBACK_URL=...'] }`.
+ */
+function setup(pages, envFiles = {}) {
   const root = mkdtempSync(join(tmpdir(), 'deploy-web-'));
   roots.push(root);
   const mobile = join(root, 'mobile');
   mkdirSync(join(mobile, 'scripts'), { recursive: true });
   for (const name of FILES) copyFileSync(join(SCRIPTS, name), join(mobile, 'scripts', name));
+  // The script reads the feedback address with the loader of Expo.
+  symlinkSync(join(SCRIPTS, '..', 'node_modules'), join(mobile, 'node_modules'));
   mkdirSync(join(mobile, 'public'));
   for (const [name, body] of Object.entries(pages)) writeFileSync(join(mobile, 'public', name), page(body));
-  writeFileSync(join(mobile, '.env.local'), `${ENV_LOCAL.join('\n')}\n`);
+  const files = { ...envFiles, '.env.local': [...ENV_LOCAL, ...(envFiles['.env.local'] ?? [])] };
+  for (const [name, lines] of Object.entries(files)) writeFileSync(join(mobile, name), `${lines.join('\n')}\n`);
   writeFileSync(join(mobile, '.firebaserc'), JSON.stringify({ projects: { default: 'example-project' } }));
   writeFileSync(join(mobile, 'firebase.json'), HOSTING);
   const bin = join(root, 'bin');
@@ -92,4 +99,34 @@ test('goes on to the build when no page holds a mark', () => {
   assert.match(calls[0] ?? '', /^npx expo export --platform web/);
   // The stand-in build fails, so nothing is deployed.
   assert.ok(!calls.some((call) => call.includes('firebase-tools')), calls.join('\n'));
+});
+
+/** The Content-Security-Policy that the script wrote for the deploy. */
+const deployPolicy = (ctx) => JSON.parse(readFileSync(join(ctx.mobile, 'firebase.deploy.json'), 'utf8')).hosting.headers[0].headers[0].value;
+
+const PAGES = { 'support.html': '<p>Write to us.</p>' };
+
+test('reads the export form of the feedback address, as Expo does, and lets the website reach it', () => {
+  const ctx = setup(PAGES, { '.env.local': ['export EXPO_PUBLIC_FEEDBACK_URL=https://feedback.example.com/v1'] });
+  const { out, calls } = run(ctx);
+  assert.ok(!out.includes('No feedback address'), out);
+  assert.equal(deployPolicy(ctx), 'https://example-project.firebaseapp.com https://feedback.example.com');
+  assert.match(calls[0] ?? '', /^npx expo export --platform web/);
+});
+
+test('stops before the build on an http feedback address in the export form', () => {
+  const ctx = setup(PAGES, { '.env.local': ['export EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] });
+  const { status, out, calls } = run(ctx);
+  assert.equal(status, 1, out);
+  assert.match(out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
+  assert.deepEqual(calls, [], 'npx ran: the script built');
+});
+
+test('takes the feedback address of .env.local over the one of .env, as Expo does', () => {
+  const ctx = setup(PAGES, {
+    '.env': ['EXPO_PUBLIC_FEEDBACK_URL=https://other.example.com/v1'],
+    '.env.local': ['EXPO_PUBLIC_FEEDBACK_URL=https://feedback.example.com/v1'],
+  });
+  run(ctx);
+  assert.equal(deployPolicy(ctx), 'https://example-project.firebaseapp.com https://feedback.example.com');
 });

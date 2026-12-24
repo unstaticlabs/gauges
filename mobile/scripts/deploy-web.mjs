@@ -15,7 +15,8 @@
  * `${FEEDBACK_ORIGIN}` in the Content-Security-Policy. The script writes
  * `firebase.deploy.json` with the auth domain of `.env.local`, and with the
  * origin of `EXPO_PUBLIC_FEEDBACK_URL` when it is set, so that the browser
- * can send feedback. The deploy uses that file.
+ * can send feedback. It reads that address as Expo reads it for the build.
+ * The deploy uses that file.
  *
  * Run it from any folder. It writes `mobile/dist/`, the folder that
  * `mobile/firebase.json` serves.
@@ -26,7 +27,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { bundleHasFeedbackUrl, feedbackOrigin as readFeedbackOrigin } from './feedback-origin.mjs';
+import { bundleHasFeedbackUrl, feedbackOrigin as readFeedbackOrigin, releaseFeedbackUrl } from './feedback-origin.mjs';
 import { findComments, findPlaceholders, isStaticPage } from './static-pages.mjs';
 
 const EMULATOR_VAR = 'EXPO_PUBLIC_FIREBASE_EMULATOR_HOST';
@@ -120,8 +121,10 @@ if (!/^[a-z0-9.-]+$/.test(authDomain)) fail(`EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN "$
 
 // The feedback endpoint is optional. When it is set, the website must use
 // https for it, and the browser must be allowed to reach its origin.
+// The script reads the address with the loader of Expo, as the release
+// builds do, so that it checks the address that the bundle will hold.
 const FEEDBACK_VAR = 'EXPO_PUBLIC_FEEDBACK_URL';
-const feedbackRaw = process.env[FEEDBACK_VAR] || env[FEEDBACK_VAR] || '';
+const feedbackRaw = releaseFeedbackUrl(root);
 const feedbackUrl = feedbackRaw.trim();
 let feedbackOrigin = '';
 if (feedbackUrl) {
