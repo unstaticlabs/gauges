@@ -1,4 +1,4 @@
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { type StyleProp, StyleSheet, Text, TextInput, type TextStyle, View, type TextInputProps } from 'react-native';
 
 import { useTheme } from '../theme';
 import { TOUCH_TARGET } from './Button';
@@ -7,10 +7,12 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style' | 'ref'> {
   label?: string;
   help?: string;
   error?: string | null;
+  /** Extra style of the input, for example a taller box for a multiline field. */
+  inputStyle?: StyleProp<TextStyle>;
 }
 
 /** A text input with an optional label, help text, and error text. */
-export function TextField({ label, help, error, accessibilityLabel, ...input }: TextFieldProps) {
+export function TextField({ label, help, error, accessibilityLabel, inputStyle, ...input }: TextFieldProps) {
   const { colors, radius, spacing, typography } = useTheme();
   return (
     <View style={{ gap: spacing.xs }}>
@@ -32,6 +34,7 @@ export function TextField({ label, help, error, accessibilityLabel, ...input }: 
             paddingHorizontal: spacing.md,
             borderColor: error ? colors.danger : 'transparent',
           },
+          inputStyle,
         ]}
         {...input}
       />

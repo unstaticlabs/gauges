@@ -65,6 +65,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest && node --test scripts/__tests__/",
     "deploy:web": "node scripts/deploy-web.mjs",
+    "feedback-server": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/feedback-server.ts",
     "build:ios": "sh scripts/build-ios.sh",
     "build:android": "sh scripts/build-android.sh"
   },

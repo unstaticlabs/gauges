@@ -10,9 +10,11 @@
  * web config (see `.env.example`), and `.firebaserc` with the same project
  * (see `.firebaserc.example`). It refuses to build in demo mode.
  *
- * `firebase.json` has the placeholder `${FIREBASE_AUTH_DOMAIN}` in the
- * Content-Security-Policy. The script writes `firebase.deploy.json` with
- * the auth domain of `.env.local`, and the deploy uses that file.
+ * `firebase.json` has the placeholders `${FIREBASE_AUTH_DOMAIN}` and
+ * `${FEEDBACK_ORIGIN}` in the Content-Security-Policy. The script writes
+ * `firebase.deploy.json` with the auth domain of `.env.local`, and with the
+ * origin of `EXPO_PUBLIC_FEEDBACK_URL` when it is set, so that the browser
+ * can send feedback. The deploy uses that file.
  *
  * Run it from any folder. It writes `mobile/dist/`, the folder that
  * `mobile/firebase.json` serves.
@@ -114,11 +116,35 @@ if (hostingProject !== projectId) {
 const authDomain = process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN;
 if (!/^[a-z0-9.-]+$/.test(authDomain)) fail(`EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN "${authDomain}" is not a host name.`);
 
-// The Hosting config with the auth domain of this deployment.
+// The feedback endpoint is optional. When it is set, the website must use
+// https for it, and the browser must be allowed to reach its origin.
+const FEEDBACK_VAR = 'EXPO_PUBLIC_FEEDBACK_URL';
+const feedbackUrl = (process.env[FEEDBACK_VAR] || env[FEEDBACK_VAR] || '').trim();
+let feedbackOrigin = '';
+if (feedbackUrl) {
+  let parsed;
+  try {
+    parsed = new URL(feedbackUrl);
+  } catch {
+    fail(`${FEEDBACK_VAR} "${feedbackUrl}" is not an address.`);
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    fail(`${FEEDBACK_VAR} must be an https address with no user name or password.`);
+  }
+  feedbackOrigin = parsed.origin;
+}
+
+// The Hosting config with the auth domain and the feedback origin of this deployment.
 const AUTH_PLACEHOLDER = '${FIREBASE_AUTH_DOMAIN}';
+const FEEDBACK_PLACEHOLDER = '${FEEDBACK_ORIGIN}';
 const hostingTemplate = read(join(root, 'firebase.json'));
 if (!hostingTemplate.includes(AUTH_PLACEHOLDER)) fail(`firebase.json has no ${AUTH_PLACEHOLDER} placeholder.`);
-const hostingConfig = hostingTemplate.split(AUTH_PLACEHOLDER).join(authDomain);
+if (!hostingTemplate.includes(FEEDBACK_PLACEHOLDER)) fail(`firebase.json has no ${FEEDBACK_PLACEHOLDER} placeholder.`);
+const hostingConfig = hostingTemplate
+  .split(AUTH_PLACEHOLDER)
+  .join(authDomain)
+  .split(FEEDBACK_PLACEHOLDER)
+  .join(feedbackOrigin ? ` ${feedbackOrigin}` : '');
 const DEPLOY_CONFIG = 'firebase.deploy.json';
 writeFileSync(join(root, DEPLOY_CONFIG), hostingConfig);
 const DEPLOY_ARGS = ['firebase-tools@latest', 'deploy', '--only', 'hosting', '--project', projectId, '--config', DEPLOY_CONFIG];
@@ -181,8 +207,12 @@ for (const [name, value] of [
     problems.push(`The bundle does not contain the ${name} of .env.local. Expo did not read the config.`);
   }
 }
+if (feedbackUrl && !bundle.includes(feedbackOrigin)) {
+  problems.push(`The bundle does not contain the feedback address of ${FEEDBACK_VAR}. Expo did not read the config.`);
+}
 if (problems.length === 0) {
   console.log(`Checked: the bundle uses the project ${projectId}, with no emulator host, so the anonymous login of the website is off.`);
+  console.log(feedbackUrl ? `Checked: the website can send feedback to ${feedbackOrigin}.` : 'No feedback address: Settings shows no feedback section.');
 }
 
 // Each inline script must match a hash in the Content-Security-Policy.

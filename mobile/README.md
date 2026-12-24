@@ -35,7 +35,7 @@ example:
 
 | File | Example | What it holds |
 |---|---|---|
-| `.env.local` | `.env.example` | The Firebase web config, the Google web client ID, the website URL, the Apple team ID for the iOS build, an optional App Store Connect API key, and an optional Google Play service account (see "Release builds"). |
+| `.env.local` | `.env.example` | The Firebase web config, the Google web client ID, the website URL, the optional address of the feedback endpoint, the Apple team ID for the iOS build, an optional App Store Connect API key, and an optional Google Play service account (see "Release builds"). |
 | `GoogleService-Info.plist` | `GoogleService-Info.plist.example` | The Firebase config of the iOS app. |
 | `google-services.json` | `google-services.json.example` | The Firebase config of the Android app. |
 | `.firebaserc` | `.firebaserc.example` | The Firebase project for the website deploy. |
@@ -163,6 +163,71 @@ phone schedules it itself, with `expo-notifications`. The website has no
 reminders: Settings shows one line that says that they are in the phone
 app. See `src/reminders/README.md`, also for a test on the simulator with
 no tap.
+
+## Feedback
+
+With `EXPO_PUBLIC_FEEDBACK_URL` set, Settings shows "Help and feedback".
+Its row "Send feedback" opens a form: the kind (a problem, an idea, or
+something else), the message (4,000 characters at most), an optional
+email, and the support code, which is on by default. Above Send, the list
+"What leaves your phone" names each field that the request carries. The
+app builds the list and the request from the same object
+(`src/screens/feedback/request.ts`).
+
+Without the setting, Settings shows no feedback section. The address is a
+setting of the deployment, never a value in the code. It must use https,
+because each request carries the sign-in proof of the user. The app
+accepts plain http only to this computer (`localhost`, `127.x.x.x`,
+`[::1]`), for tests.
+
+The draft stays in the open form only. The app never writes it to the
+device, and it goes when the form closes.
+
+### The contract of the feedback endpoint
+
+| Part | Form |
+|---|---|
+| Request | One `POST` to `EXPO_PUBLIC_FEEDBACK_URL`, with `Authorization: Bearer <Firebase ID token>` and `Content-Type: application/json`. No cookie, no redirect. The body is JSON in UTF-8, 2,000,000 bytes at most. |
+| Fields | `reference`: a random UUID version 4, in lowercase. `kind`: `problem`, `idea`, or `other`. `message`: 1 to 4,000 characters. `app_version`. `platform`: `ios`, `android`, or `web`. `email`: optional, 254 characters at most. `include_account_id`: `true` when the user keeps the support code; the endpoint then reads the user ID in the ID token, never in the body. The contract also has `error_text` (optional, 1,000 characters at most) and `image_jpeg_base64` (optional, a JPEG of 1,000,000 bytes at most before the encoding, 1,600 pixels at most on the long side). This version of the app sends neither. |
+| Answers | `201` with `{"status":"created","reference":"…"}`, or `200` with `{"status":"duplicate","reference":"…"}`: the app shows "Sent" only when the reference is its own. `429`: too many messages. Any other answer, an answer that the app cannot read, or no answer in 30 seconds: "Try again". No answer from the network: offline. |
+| Browser | The website calls the endpoint from another origin, so the endpoint answers the preflight (`OPTIONS`) and allows the origin of the website, the method `POST`, and the headers `authorization` and `content-type`. `npm run deploy:web` adds the origin of the endpoint to the Content-Security-Policy. |
+
+The app makes the reference when the form opens, and builds the body one
+time, at the first Send of a content. "Try again" sends the same bytes
+with the same reference, so that the endpoint can keep one message when
+the first answer was lost. A change of the content makes a new reference.
+After "Sent", the form shows the reference, so that the user can name
+the message later. The app never tries again by itself.
+
+### The example feedback service
+
+`scripts/feedback-server.ts` is a small feedback service that follows the
+contract, for tests by hand and for the automatic tests. It keeps the
+messages in memory and never prints the sign-in proof.
+
+```sh
+npm run feedback-server                           # http://127.0.0.1:8787/feedback
+npm run feedback-server -- --mode drop-first      # see the modes below
+```
+
+Then start the app with the address, for example
+`EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback npx expo start --web --clear`.
+While the service runs, type a mode and press Enter to change it:
+
+| Mode | What it does with a valid request |
+|---|---|
+| `created` | Keeps it and answers `created`. The same reference again gets `duplicate`. |
+| `drop-first` | Keeps the first new message, then closes the connection with no answer. Then as `created`. |
+| `rate-limited` | Answers 429. |
+| `unavailable` | Answers 503, as an endpoint that is turned off. |
+| `slow` | Keeps it, and answers after 35 seconds (`--slow-ms` changes it). |
+
+On the Android emulator, run `adb reverse tcp:8787 tcp:8787` and use
+`http://localhost:8787/feedback`. A real phone needs an https address.
+
+The tests in `src/screens/feedback/__tests__/` start the service on a free
+port and send real requests to it, with the `fetch` of Node.js. Nothing
+mocks the network.
 
 ## Check the code
 

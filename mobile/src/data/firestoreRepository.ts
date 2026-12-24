@@ -315,6 +315,7 @@ export function createFirestoreRepository(platform: Platform): Repository {
     currentUser,
     signInAnonymously: () => guard(() => auth.signInAnonymously()),
     signOut: () => guard(() => auth.signOut()),
+    signInProof: () => guard(() => auth.idToken()),
 
     // --- Account ----------------------------------------------------------
 
