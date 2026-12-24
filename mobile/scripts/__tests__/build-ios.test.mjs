@@ -44,13 +44,17 @@ done`,
 };
 
 /** Makes a folder with the script, a fake config, and the stand-in tools. */
-function setup({ env = [], keyFile = true } = {}) {
+function setup({ env = [], keyFile = true, linkedScripts = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'build-ios-'));
   roots.push(root);
   const mobile = join(root, 'mobile');
-  mkdirSync(join(mobile, 'scripts'), { recursive: true });
-  copyFileSync(SCRIPT, join(mobile, 'scripts', 'build-ios.sh'));
-  copyFileSync(join(dirname(SCRIPT), 'feedback-origin.mjs'), join(mobile, 'scripts', 'feedback-origin.mjs'));
+  // With linkedScripts, mobile/scripts is a link to the folder that holds the scripts.
+  const scripts = linkedScripts ? join(root, 'shared-scripts') : join(mobile, 'scripts');
+  mkdirSync(scripts, { recursive: true });
+  mkdirSync(mobile, { recursive: true });
+  if (linkedScripts) symlinkSync(scripts, join(mobile, 'scripts'));
+  copyFileSync(SCRIPT, join(scripts, 'build-ios.sh'));
+  copyFileSync(join(dirname(SCRIPT), 'feedback-origin.mjs'), join(scripts, 'feedback-origin.mjs'));
   // The check of the feedback address reads the env files with the loader of Expo.
   symlinkSync(join(dirname(SCRIPT), '..', 'node_modules'), join(mobile, 'node_modules'));
   writeFileSync(join(mobile, 'app.json'), JSON.stringify({ expo: { version: '2.1.0', ios: { buildNumber: '42' } } }));
@@ -227,6 +231,14 @@ test('refuses an http feedback address from any env file that Expo reads for a r
       assert.ok(!calls.some((c) => c.startsWith('xcodebuild')), 'nothing is built');
     });
   }
+});
+
+test('refuses an http feedback address when the scripts folder is a link', () => {
+  const ctx = setup({ env: [`EXPO_PUBLIC_FEEDBACK_URL=${HTTP}`], linkedScripts: true });
+  const { status, out, calls } = run(ctx, []);
+  assert.equal(status, 1, out);
+  assert.match(out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
+  assert.ok(!calls.some((c) => c.startsWith('xcodebuild')), 'nothing is built');
 });
 
 test('builds when only .env.development has an http feedback address, as Expo skips it in a release build', () => {

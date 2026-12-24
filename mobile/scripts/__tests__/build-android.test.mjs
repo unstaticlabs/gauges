@@ -68,12 +68,21 @@ globalThis.fetch = async (url, init = {}) => {
  * The repository is root/repo, the key file is root/keys/play.json, and
  * HOME is root.
  */
-function setup({ env = ['PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json'], key = { client_email: EMAIL, private_key: PEM }, keystore = true } = {}) {
+function setup({
+  env = ['PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json'],
+  key = { client_email: EMAIL, private_key: PEM },
+  keystore = true,
+  linkedScripts = false,
+} = {}) {
   const root = mkdtempSync(join(tmpdir(), 'build-android-'));
   roots.push(root);
   const mobile = join(root, 'repo', 'mobile');
-  mkdirSync(join(mobile, 'scripts'), { recursive: true });
-  for (const name of ['build-android.sh', 'upload-android.mjs', 'feedback-origin.mjs']) copyFileSync(join(MOBILE, 'scripts', name), join(mobile, 'scripts', name));
+  // With linkedScripts, mobile/scripts is a link to the folder that holds the scripts.
+  const scripts = linkedScripts ? join(root, 'shared-scripts') : join(mobile, 'scripts');
+  mkdirSync(scripts, { recursive: true });
+  mkdirSync(mobile, { recursive: true });
+  if (linkedScripts) symlinkSync(scripts, join(mobile, 'scripts'));
+  for (const name of ['build-android.sh', 'upload-android.mjs', 'feedback-origin.mjs']) copyFileSync(join(MOBILE, 'scripts', name), join(scripts, name));
   // The check of the feedback address reads the env files with the loader of Expo.
   symlinkSync(join(MOBILE, 'node_modules'), join(mobile, 'node_modules'));
   copyFileSync(join(MOBILE, 'app.config.js'), join(mobile, 'app.config.js'));
@@ -259,6 +268,14 @@ test('refuses an http feedback address from any env file that Expo reads for a r
       assert.ok(!calls.some((c) => c.startsWith('gradlew')), 'nothing is built');
     });
   }
+});
+
+test('refuses an http feedback address when the scripts folder is a link', () => {
+  const ctx = setup({ env: ['PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json', `EXPO_PUBLIC_FEEDBACK_URL=${HTTP}`], linkedScripts: true });
+  const { status, out, calls } = run(ctx, []);
+  assert.equal(status, 1, out);
+  assert.match(out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
+  assert.ok(!calls.some((c) => c.startsWith('gradlew')), 'nothing is built');
 });
 
 test('builds when only .env.development has an http feedback address, as Expo skips it in a release build', () => {

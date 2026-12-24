@@ -1,6 +1,7 @@
+import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 /**
  * The checks of the feedback address for `deploy-web.mjs`, and the address
@@ -64,8 +65,18 @@ export function releaseFeedbackUrl(root, systemEnv = process.env) {
   return (env[FEEDBACK_VAR] ?? '').trim();
 }
 
+/**
+ * `true` when Node runs this file itself, not a script that imports it.
+ * Node gives this module its real path, with no link in it, but keeps the
+ * path of the command line as it was typed: compare the real paths, so
+ * that a link to the scripts folder still runs the reader.
+ */
+function isCommandLine() {
+  return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+}
+
 // `node scripts/feedback-origin.mjs --release-url`, run in mobile/ by the
 // release builds: prints the address that the build will hold, or nothing.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === '--release-url') {
+if (process.argv[2] === '--release-url' && isCommandLine()) {
   process.stdout.write(releaseFeedbackUrl(process.cwd()));
 }
