@@ -413,6 +413,8 @@ export const en = {
       'To ask us to delete this message later, send us this reference. Gauges does not keep it after you close this screen, so copy it now.',
     copyReference: 'Copy reference',
     referenceCopied: 'Reference copied',
+    /** Shown on the copy button for 2 seconds; screen readers hear `referenceCopied`. */
+    referenceCopiedShort: 'Copied',
     failed: 'Could not send. Try again. If the first try reached us, we still get your message only once.',
     /** The app cannot always tell no network from a service that does not answer: this text is true in both cases. */
     offline: 'Could not reach Gauges. Your message stays here. Check your connection, then try again.',

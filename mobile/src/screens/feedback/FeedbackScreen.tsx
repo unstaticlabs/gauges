@@ -404,8 +404,11 @@ function SentPanel({ reference, email, onClose }: { reference: string; email: st
         <Text style={[typography.caption, { color: colors.textMuted }]}>{t.feedback.referenceHelp}</Text>
       </View>
       <View style={[styles.actions, { gap: spacing.sm }]}>
+        {/* "Copied" keeps the width of "Copy reference", so "Close" never moves. */}
         <Button
-          label={copied ? t.feedback.referenceCopied : t.feedback.copyReference}
+          label={copied ? t.feedback.referenceCopiedShort : t.feedback.copyReference}
+          accessibilityLabel={copied ? t.feedback.referenceCopied : t.feedback.copyReference}
+          widthLabel={t.feedback.copyReference}
           icon={copied ? 'check' : 'copy'}
           variant="secondary"
           onPress={copy}
