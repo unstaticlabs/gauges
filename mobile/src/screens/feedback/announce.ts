@@ -14,7 +14,11 @@ import type { FormStatus } from './draft';
  * - "Copy reference": "Reference copied".
  */
 
-/** The text of an error after a send, for a message with no screenshot. */
+/**
+ * The text of each error of a send. "No network" and "too many messages"
+ * have another text when the message carries a screenshot (`statusText`);
+ * the failed merge and "too large" happen only with a screenshot.
+ */
 export const STATUS_TEXT: Partial<Record<FormStatus, string>> = {
   failed: t.feedback.failed,
   offline: t.feedback.offline,
