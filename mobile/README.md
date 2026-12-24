@@ -163,12 +163,14 @@ the photo library: the plugin entry in `app.json` sets
 `photosPermission: false` (no photo library text on iOS) and
 `microphonePermission: false`. The camera text stays the one of the QR
 scanner. On Android, the picker adds no permission that `blockedPermissions`
-does not already remove. The picker copies the picked image into the cache
-of the app; the app deletes that copy with `expo-file-system` when the
-screenshot leaves the form, and empties that folder of the cache when the
-development preview opens. The merge of the marks uses
-`react-native-view-shot` on the phone and a canvas on the web. No screen
-shows the screenshot yet; see `src/screens/feedback/README.md`.
+does not already remove. The feedback form shows the picked image, with
+its marks, between the message and the email (see "Feedback" below). The picker copies the
+picked image into the cache of the app; the app deletes that copy with
+`expo-file-system` when the screenshot leaves the form, and empties that
+folder of the cache at three moments: when the app starts, when the
+feedback form opens, and when the development preview opens. The merge of
+the marks uses `react-native-view-shot` on the phone and a canvas on the
+web. See `src/screens/feedback/README.md`.
 
 ## Reminders
 
@@ -233,7 +235,8 @@ A change of the content makes a new reference. The content is the text
 fields, the picked image, and its marks. When the content becomes again
 one that the form sent without "Sent" (an edit, then its undo), the form
 takes that request back, with its reference and its bytes. A request with
-an image weighs about 1.4 MB, so the form keeps at most 3 of them, and
+an image holds it twice in memory, in base64 (in its fields and in its
+body): about 2.8 MB. So the form keeps at most 3 of them, and
 forgets a request as soon as its image leaves the form ("Remove", or
 another image): the content of a forgotten request gets a new reference
 if it comes back.

@@ -428,7 +428,12 @@ export const en = {
       'Too many messages for now. Your message and your screenshot stay here. Try again in an hour. If it still does not go, try again tomorrow.',
     /** A screenshot and no message: the request needs a message. Not an error. */
     needMessage: 'Write a message to send your screenshot.',
-    /** The first step of a send with a screenshot: the merge of the marks (15 seconds at most). */
+    /**
+     * The first step of a send with a screenshot: the merge of the marks. On a
+     * phone, each snapshot has 15 seconds at most, and the merge can take up
+     * to six of them (`ENCODE_STEPS`): 90 seconds at most. The merge on the
+     * web has no time limit.
+     */
     preparing: 'Preparing your screenshot…',
     /** The second step: the request (60 seconds at most). Change the text if that limit changes. */
     sendingScreenshot: 'Sending your message and screenshot… It can take up to a minute.',
