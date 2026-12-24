@@ -70,9 +70,11 @@ function setup({ env = [], keyFile = true } = {}) {
 }
 
 function run(ctx, args, extraEnv = {}) {
+  // The config comes from the fake .env.local only, not from the shell of the person who runs the tests.
+  const shell = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('EXPO_PUBLIC_')));
   const result = spawnSync('sh', [join(ctx.mobile, 'scripts', 'build-ios.sh'), ...args], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${ctx.bin}:${process.env.PATH}`, FAKE_LOG: ctx.log, ...extraEnv },
+    env: { ...shell, PATH: `${ctx.bin}:${process.env.PATH}`, FAKE_LOG: ctx.log, ...extraEnv },
   });
   const calls = existsSync(ctx.log) ? readFileSync(ctx.log, 'utf8').trim().split('\n') : [];
   return { status: result.status, out: `${result.stdout}${result.stderr}`, calls };
@@ -176,7 +178,7 @@ test('still refuses demo mode, also with --upload', () => {
 
 test('refuses a feedback address that is not https, from .env.local or from the shell', () => {
   const fromFile = setup({ env: ['EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] });
-  const file = run(fromFile, [], { EXPO_PUBLIC_FEEDBACK_URL: '' });
+  const file = run(fromFile, []);
   assert.equal(file.status, 1);
   assert.match(file.out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
   assert.ok(!file.calls.some((c) => c.startsWith('xcodebuild')), 'nothing is built');
@@ -190,7 +192,7 @@ test('refuses a feedback address that is not https, from .env.local or from the 
 test('builds with an https feedback address, or with none', () => {
   for (const env of [['EXPO_PUBLIC_FEEDBACK_URL=https://feedback.example.com/v1'], ['EXPO_PUBLIC_FEEDBACK_URL='], []]) {
     const ctx = setup({ env });
-    const { status, out } = run(ctx, [], { EXPO_PUBLIC_FEEDBACK_URL: '' });
+    const { status, out } = run(ctx, []);
     assert.equal(status, 0, out);
   }
 });

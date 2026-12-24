@@ -99,9 +99,10 @@ function setup({ env = ['PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json'], key = { c
 }
 
 function run(ctx, args, extraEnv = {}) {
-  const env = { ...process.env, PATH: `${ctx.bin}:${process.env.PATH}`, HOME: ctx.root, ANDROID_HOME: join(ctx.root, 'sdk'), FAKE_LOG: ctx.log };
+  // The config comes from the fake .env.local only, not from the shell of the person who runs the tests.
+  const shell = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('EXPO_PUBLIC_')));
+  const env = { ...shell, PATH: `${ctx.bin}:${process.env.PATH}`, HOME: ctx.root, ANDROID_HOME: join(ctx.root, 'sdk'), FAKE_LOG: ctx.log };
   delete env.JAVA_HOME;
-  delete env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST;
   env.NODE_OPTIONS = `--import=${ctx.stub}`;
   const result = spawnSync('sh', [join(ctx.mobile, 'scripts', 'build-android.sh'), ...args], {
     encoding: 'utf8',
@@ -210,7 +211,7 @@ test('--upload still refuses demo mode', () => {
 
 test('refuses a feedback address that is not https, from .env.local or from the shell', () => {
   const fromFile = setup({ env: ['PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json', 'EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] });
-  const file = run(fromFile, [], { EXPO_PUBLIC_FEEDBACK_URL: '' });
+  const file = run(fromFile, []);
   assert.equal(file.status, 1);
   assert.match(file.out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
   assert.ok(!file.calls.some((c) => c.startsWith('gradlew')), 'nothing is built');
@@ -224,7 +225,7 @@ test('refuses a feedback address that is not https, from .env.local or from the 
 test('builds with an https feedback address, or with none', () => {
   for (const extra of [['EXPO_PUBLIC_FEEDBACK_URL=https://feedback.example.com/v1'], []]) {
     const ctx = setup({ env: ['PLAY_SERVICE_ACCOUNT_PATH=~/keys/play.json', ...extra] });
-    const { status, out } = run(ctx, [], { EXPO_PUBLIC_FEEDBACK_URL: '' });
+    const { status, out } = run(ctx, []);
     assert.equal(status, 0, out);
   }
 });
