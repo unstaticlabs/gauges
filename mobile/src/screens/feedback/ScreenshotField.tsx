@@ -34,9 +34,12 @@ const PREVIEW_HEIGHT = 160;
 
 /**
  * Deletes what the device keeps of a screenshot: the copy of the picked
- * image (see `discardImage.ts`). The form calls it when it closes, after
- * the message is sent, and for an image that comes when it cannot take it
- * (`pick.ts`); the field calls it on "Remove".
+ * image (see `discardImage.ts`). The field calls it on "Remove", and when
+ * another image takes the place of this one; the development preview calls
+ * it when the page closes. The feedback form deletes the copy itself:
+ * `screenshotCleanup.left` when it closes and after the message is sent,
+ * and `discardPickedImage` for an image that comes when it cannot take it
+ * (`pick.ts`).
  */
 export function discardScreenshot(draft: ScreenshotDraft | null | undefined): Promise<boolean> {
   return discardPickedImage(draft?.image);
