@@ -15,13 +15,17 @@ export function serverFirst<T>(
     timer = null;
     onError(Object.assign(new Error('The server did not answer.'), { code: 'unavailable' }));
   }, SERVER_WAIT_MS);
+  // Only the first load waits. Later, an empty list from the cache is real: the
+  // user deleted the last item while offline.
+  let delivered = false;
   const stop = () => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
   };
   return {
     next: (items, fromCache) => {
-      if (items.length === 0 && fromCache) return;
+      if (!delivered && items.length === 0 && fromCache) return;
+      delivered = true;
       stop();
       onNext(items);
     },

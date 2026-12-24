@@ -16,6 +16,15 @@ describe('serverFirst', () => {
     expect(onNext).toHaveBeenCalledWith([]);
   });
 
+  it('passes on an empty list from the cache after the first load', () => {
+    const onNext = jest.fn();
+    const list = serverFirst<string>(onNext, jest.fn());
+    list.next(['a'], false);
+    // The user deletes the last item while offline.
+    list.next([], true);
+    expect(onNext.mock.calls).toEqual([[['a']], [[]]]);
+  });
+
   it('passes on cached items and an empty answer of the server', () => {
     const onNext = jest.fn();
     const onError = jest.fn();
