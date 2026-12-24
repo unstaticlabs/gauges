@@ -1,0 +1,1 @@
+reference, kind, message, app_version, platform, include_account_id, image_jpeg_base64

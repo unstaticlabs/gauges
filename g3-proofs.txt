@@ -1,0 +1,84 @@
+Proofs for the pull request "feat(mobile): send the marked-up screenshot with the feedback message".
+Demo data only. Code at 9f34c60 (merge commit bc2ecd1, G3 change 32e3c96 and 9f34c60).
+
+== Checks on the merge commit bc2ecd1, before any change
+mobile: lint clean, typecheck clean, Jest 45 suites / 484 tests pass, 72 script tests pass.
+backend: typecheck clean, 4 suites / 144 tests pass on the demo-gauges emulators.
+
+== Checks on 9f34c60
+mobile: lint clean, typecheck clean, Jest 49 suites / 517 tests pass, 72 script tests pass.
+backend: typecheck clean, 4 suites / 144 tests pass on the demo-gauges emulators.
+
+== Each rule broken on purpose, one at a time, then restored (the tests pass on 9f34c60)
+
+* Rule broken: byte-for-byte: 'Try again' merges again and rebuilds the body
+  Test file: src/screens/feedback/__tests__/screenshotSend.test.ts  ->  exit 1, 1 failed, 9 passed, 10 total
+  FAILS: the same file, byte for byte (done when) › a lost answer, then "Try again": two identical bodies, the image of the first merge, one merge, and "Sent"
+
+* Rule broken: double tap: no guard against a second send
+  Test file: src/screens/feedback/__tests__/screenshotSend.test.ts  ->  exit 1, 1 failed, 9 passed, 10 total
+  FAILS: the same file, byte for byte (done when) › a double tap gives one merge and one request
+
+* Rule broken: same content: the marks are ignored
+  Test file: src/screens/feedback/__tests__/screenshotDraft.test.ts  ->  exit 1, 1 failed, 12 passed, 13 total
+  FAILS: same content, same reference, same bytes › other marks: a new reference; the same marks again: the kept request comes back
+
+* Rule broken: memory: no limit of 3 requests with an image
+  Test file: src/screens/feedback/__tests__/screenshotDraft.test.ts  ->  exit 1, 1 failed, 12 passed, 13 total
+  FAILS: the memory of the kept requests › keeps at most 3 requests with an image: the oldest goes
+
+* Rule broken: memory: a request stays when its image leaves the form
+  Test file: src/screens/feedback/__tests__/screenshotDraft.test.ts  ->  exit 1, 2 failed, 11 passed, 13 total
+  FAILS: the memory of the kept requests › "Remove" drops the requests of the image; the requests with no image stay
+  FAILS: the memory of the kept requests › another image in its place drops the requests of the first image
+
+* Rule broken: list: no line for the screenshot
+  Test file: src/screens/feedback/__tests__/screenshotDraft.test.ts  ->  exit 1, 2 failed, 11 passed, 13 total
+  FAILS: "What leaves your phone" with a screenshot › a request with an image has the line of the screenshot, second, and each field of the body has a line
+  FAILS: "What leaves your phone" with a screenshot › the line shows as soon as a screenshot is in the form, before the merge
+
+* Rule broken: size: an image limit of 1,500,000 bytes
+  Test file: src/screens/feedback/__tests__/screenshotSend.test.ts  ->  exit 1, 1 failed, 9 passed, 10 total
+  FAILS: the size of the body › the largest body is 2,000,000 bytes or less, and the service accepts it
+
+* Rule broken: time limits: 30 seconds for an image too
+  Test file: src/screens/feedback/__tests__/sendTimeout.test.ts  ->  exit 1, 3 failed, 3 total
+  FAILS: the time limits › 30 seconds for a text, 60 with an image
+  FAILS: the time limits › an answer after 45 seconds: "Could not send" for a text, "Sent" for an image
+  FAILS: the time limits › the 60 seconds count the read of the sign-in proof
+
+* Rule broken: time limits: the clock starts after the read of the proof
+  Test file: src/screens/feedback/__tests__/sendTimeout.test.ts  ->  exit 1, 1 failed, 2 passed, 3 total
+  FAILS: the time limits › the 60 seconds count the read of the sign-in proof
+
+* Rule broken: failed merge: the text leaves without the screenshot
+  Test file: src/screens/feedback/__tests__/screenshotSend.test.ts  ->  exit 1, 5 failed, 5 passed, 10 total
+  FAILS: a failed merge sends nothing and keeps nothing › a merge refused: "Could not prepare", Send on again, the draft and the screenshot stay
+  FAILS: a failed merge sends nothing and keeps nothing › another error: "Could not prepare", Send on again, the draft and the screenshot stay
+  FAILS: a failed merge sends nothing and keeps nothing › the screen closed: "Could not prepare", Send on again, the draft and the screenshot stay
+  FAILS: a failed merge sends nothing and keeps nothing › the time limit: "Could not prepare", Send on again, the draft and the screenshot stay
+  FAILS: a failed merge sends nothing and keeps nothing › too large: nothing leaves, and Send stays off until the screenshot changes
+
+* Rule broken: too large: Send comes back when the message changes
+  Test file: src/screens/feedback/__tests__/screenshotSend.test.ts  ->  exit 1, 1 failed, 9 passed, 10 total
+  FAILS: a failed merge sends nothing and keeps nothing › too large: nothing leaves, and Send stays off until the screenshot changes
+
+* Rule broken: cleanup: the form opens and does not empty the folder
+  Test file: src/screens/feedback/__tests__/cleanup.test.ts  ->  exit 1, 1 failed, 2 passed, 3 total
+  FAILS: the copy of the picked image › the form opens: the folder of the picker is emptied
+
+* Rule broken: cleanup: the form closes and keeps the copy
+  Test file: src/screens/feedback/__tests__/cleanup.test.ts  ->  exit 1, 1 failed, 2 passed, 3 total
+  FAILS: the copy of the picked image › the form closes, or the message is sent: the copy of its image goes, and only it
+
+* Rule broken: cleanup: 'Sent' does not call the delete
+  Test file: src/screens/feedback/__tests__/screenshotSend.test.ts  ->  exit 1, 1 failed, 9 passed, 10 total
+  FAILS: the same file, byte for byte (done when) › a lost answer, then "Try again": two identical bodies, the image of the first merge, one merge, and "Sent"
+
+* Rule broken: announce: the error with a screenshot says 'Your message stays here'
+  Test file: src/screens/feedback/__tests__/announce.test.ts  ->  exit 1, 1 failed, 7 passed, 8 total
+  FAILS: with a screenshot › "no network" and "too many messages" say that the screenshot stays; "Could not send" does not change
+
+* Rule broken: picker folder: a subfolder with a simple name is deleted
+  Test file: src/screens/feedback/__tests__/discardImage.test.ts  ->  exit 1, 1 failed, 12 passed, 13 total
+  FAILS: clearPickedImages › leaves a subfolder with a simple name, listed with no "/" at the end
