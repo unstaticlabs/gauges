@@ -7,6 +7,14 @@ const FOLDER = `${CACHE}ImagePicker/`;
 const mockFiles = new Set<string>();
 /** The files that the fake device keeps: their delete does nothing, and throws nothing. */
 const mockKept = new Set<string>();
+/** The files whose delete throws, as a delete that the system refuses. */
+const mockBroken = new Set<string>();
+/**
+ * How the fake device spells the addresses that it lists, when it does not
+ * use the spelling of the folder: on an iPhone, `/var` is a link to
+ * `/private/var`, and a listing can use either spelling.
+ */
+const mockListing: { from: string; to: string } = { from: '', to: '' };
 
 jest.mock('expo-file-system', () => {
   class File {
@@ -19,6 +27,7 @@ jest.mock('expo-file-system', () => {
     }
     delete() {
       if (!mockFiles.has(this.uri)) throw new Error('No such file');
+      if (mockBroken.has(this.uri)) throw new Error('Not allowed');
       if (!mockKept.has(this.uri)) mockFiles.delete(this.uri);
     }
   }
@@ -32,11 +41,12 @@ jest.mock('expo-file-system', () => {
     }
     list() {
       const entries = new Map<string, File | Directory>();
+      const listed = (path: string) => (mockListing.from ? path.replace(mockListing.from, mockListing.to) : path);
       for (const path of mockFiles) {
         if (!path.startsWith(this.uri)) continue;
         const [first, ...rest] = path.slice(this.uri.length).split('/');
-        if (rest.length === 0) entries.set(path, new File(path));
-        else entries.set(`${this.uri}${first}/`, new Directory(`${this.uri}${first}/`));
+        if (rest.length === 0) entries.set(path, new File(listed(path)));
+        else entries.set(`${this.uri}${first}/`, new Directory(listed(`${this.uri}${first}/`)));
       }
       return [...entries.values()];
     }
@@ -54,6 +64,9 @@ const IN_SUBFOLDER = `${FOLDER}sub/photo.jpg`;
 beforeEach(() => {
   mockFiles.clear();
   mockKept.clear();
+  mockBroken.clear();
+  mockListing.from = '';
+  mockListing.to = '';
   for (const path of [COPY, OTHER_COPY, ...ELSEWHERE]) mockFiles.add(path);
 });
 
@@ -70,6 +83,12 @@ describe('discardPickedImage', () => {
       await expect(discardPickedImage({ uri })).resolves.toBe(false);
       expect(mockFiles.has(uri)).toBe(true);
     }
+  });
+
+  it('answers false when the delete fails', async () => {
+    mockBroken.add(COPY);
+    await expect(discardPickedImage({ uri: COPY })).resolves.toBe(false);
+    expect(mockFiles.has(COPY)).toBe(true);
   });
 
   it('answers true when there is no file of the device to delete', async () => {
@@ -106,6 +125,33 @@ describe('clearPickedImages', () => {
     expect(mockFiles.has(COPY)).toBe(false);
     expect(mockFiles.has(ODD_NAME)).toBe(true);
     expect(mockFiles.has(IN_SUBFOLDER)).toBe(true);
+  });
+
+  it('deletes the copies when the system lists them under another spelling of the same folder', async () => {
+    // The folder is file:///data/..., and the system lists file:///private/data/...
+    mockListing.from = 'file:///';
+    mockListing.to = 'file:///private/';
+    await expect(clearPickedImages()).resolves.toBe(0);
+    expect(mockFiles.has(COPY)).toBe(false);
+    expect(mockFiles.has(OTHER_COPY)).toBe(false);
+    for (const path of ELSEWHERE) expect(mockFiles.has(path)).toBe(true);
+  });
+
+  it('leaves, and counts, an odd name and a subfolder under another spelling too', async () => {
+    mockListing.from = 'file:///';
+    mockListing.to = 'file:///private/';
+    mockFiles.add(ODD_NAME);
+    mockFiles.add(IN_SUBFOLDER);
+    await expect(clearPickedImages()).resolves.toBe(2);
+    expect(mockFiles.has(ODD_NAME)).toBe(true);
+    expect(mockFiles.has(IN_SUBFOLDER)).toBe(true);
+  });
+
+  it('counts as left a copy whose delete fails, and deletes the others', async () => {
+    mockBroken.add(COPY);
+    await expect(clearPickedImages()).resolves.toBe(1);
+    expect(mockFiles.has(COPY)).toBe(true);
+    expect(mockFiles.has(OTHER_COPY)).toBe(false);
   });
 
   it('answers 0 when the folder does not exist', async () => {

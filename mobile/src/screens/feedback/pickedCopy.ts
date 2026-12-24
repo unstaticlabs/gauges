@@ -24,3 +24,19 @@ export function isPickerCopy(uri: string, cacheUri: string | null): boolean {
   if (!folder || !uri.startsWith(folder)) return false;
   return SIMPLE_NAME.test(uri.slice(folder.length));
 }
+
+/**
+ * The address to delete for a file that the system listed in the folder of
+ * the picker: the folder that the app builds itself, plus the name of the
+ * file. It does not depend on how the system spells the address of a listed
+ * file: on an iPhone, `/var` is a link to `/private/var`, and a listing can
+ * use either spelling. `null` when the cache folder is unknown, or when the
+ * name is not a simple name (`isPickerCopy`).
+ */
+export function pickerCopyAddress(listedUri: string, cacheUri: string | null): string | null {
+  const folder = pickerFolder(cacheUri);
+  if (!folder) return null;
+  const name = listedUri.slice(listedUri.lastIndexOf('/') + 1);
+  const uri = folder + name;
+  return isPickerCopy(uri, cacheUri) ? uri : null;
+}

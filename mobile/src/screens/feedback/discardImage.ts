@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { isPickerCopy, pickerFolder } from './pickedCopy';
+import { isPickerCopy, pickerCopyAddress, pickerFolder } from './pickedCopy';
 
 /**
  * The copies that the photo picker leaves in the cache of the app
@@ -60,16 +60,21 @@ export function countPickedImages(): number | null {
  * after the app was closed, or crashed, with a screenshot in the form. The
  * app uses the picker for nothing else. The development preview calls it
  * when it opens; it is exported for the feedback form, which does not show
- * the screenshot yet. It deletes only the copies of the picker in that folder (`isPickerCopy`).
+ * the screenshot yet. It deletes only the copies of the picker in that
+ * folder, by their name, at the address that the app builds
+ * (`pickerCopyAddress`).
  * Resolves the number of files left in the folder (`0` when it is empty),
  * or `null` when the folder cannot be read.
  */
 export async function clearPickedImages(): Promise<number | null> {
   const cache = cacheUri();
   for (const entry of pickerEntries() ?? []) {
-    if (!(entry instanceof File) || !isPickerCopy(entry.uri, cache)) continue;
+    if (!(entry instanceof File)) continue;
+    // By the name of the file, at the address that the app builds: not by the address that the system lists.
+    const uri = pickerCopyAddress(entry.uri, cache);
+    if (!uri) continue;
     try {
-      entry.delete();
+      new File(uri).delete();
     } catch {
       // Counted below as a file left.
     }

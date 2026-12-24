@@ -97,7 +97,11 @@ feedback form, which does not show the screenshot yet.
 
 Both functions delete only a file directly inside `<cache>/ImagePicker/`,
 with a simple name: letters, digits, and dashes, one dot, and an extension
-(`isPickerCopy`). Any other file stays, and the count shows it. On the web,
+(`isPickerCopy`). Any other file stays, and the count shows it.
+`clearPickedImages` deletes by the name of each listed file, at the address
+that the app builds (`pickerCopyAddress`), not at the address that the
+system returns: on an iPhone, `/var` is a link to `/private/var`, and a
+listing can use either spelling. On the web,
 the browser gives the picked file a temporary address (`blob:`) and writes
 no copy; `discardPickedImage` frees that address. The merged file stays in
 memory: it is never written to the device.
