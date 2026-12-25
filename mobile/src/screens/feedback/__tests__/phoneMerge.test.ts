@@ -1,6 +1,6 @@
-import type { ScreenshotDraft, Size } from '../markup';
+import { type ScreenshotDraft, type Size, toPixelMarks, toScreenMarks } from '../markup';
 import { MergeBusyError, MergeCancelledError, MergeTimeoutError, SNAPSHOT_TIMEOUT_MS, SnapshotSizeError } from '../mergeGuards';
-import { createPhoneMerge, type SnapshotJob } from '../phoneMerge';
+import { createPhoneMerge, type SnapshotJob, snapshotShapes } from '../phoneMerge';
 
 const DRAFT: ScreenshotDraft = { image: { uri: 'file:///demo.jpg', width: 740, height: 1600 }, marks: [] };
 
@@ -231,5 +231,19 @@ describe('createPhoneMerge', () => {
       expect(screen.snapshots()).toEqual([1]);
       expect(first.value).toMatchObject({ base64: 'snapshot-1' });
     });
+  });
+});
+
+describe('the shapes of the file on a phone', () => {
+  it('are the marks in whole pixels of the file, never the shapes of the screen', () => {
+    // A mask whose edges fall between two pixels of the file.
+    const draft: ScreenshotDraft = {
+      image: { uri: 'file:///demo.jpg', width: 1170, height: 2532 },
+      marks: [{ kind: 'mask', from: { x: 0.10037, y: 0.55291 }, to: { x: 0.91541, y: 0.67213 } }],
+    };
+    const size = { width: 740, height: 1601 };
+    const shapes = snapshotShapes({ draft, size });
+    expect(shapes).toEqual(toPixelMarks(draft.marks, size));
+    expect(shapes).not.toEqual(toScreenMarks(draft.marks, size));
   });
 });

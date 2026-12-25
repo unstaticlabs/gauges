@@ -1,5 +1,5 @@
 import { encodeWithinLimit, type EncodedImage } from './imageSize';
-import type { ScreenshotDraft, Size } from './markup';
+import { type PixelMark, type ScreenshotDraft, type Size, toPixelMarks } from './markup';
 import { assertSnapshotSize, createMergeQueue, MergeCancelledError, SNAPSHOT_TIMEOUT_MS, withTimeout } from './mergeGuards';
 
 /** One snapshot of the image at one size and quality, for one try of the encoder. */
@@ -8,6 +8,16 @@ export interface SnapshotJob {
   draft: ScreenshotDraft;
   size: Size;
   quality: number;
+}
+
+/**
+ * The shapes that the phone merge draws over the image of a job: the marks
+ * in whole pixels of the file (`toPixelMarks`). A mask of the file hides
+ * whole pixels, never fewer than the mask drawn. The screen draws other
+ * shapes (`toScreenMarks`); the file never takes them.
+ */
+export function snapshotShapes(job: Pick<SnapshotJob, 'draft' | 'size'>): PixelMark[] {
+  return toPixelMarks(job.draft.marks, job.size);
 }
 
 export interface PhoneMergeDeps {
