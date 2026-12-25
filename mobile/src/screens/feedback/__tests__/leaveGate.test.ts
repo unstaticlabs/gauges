@@ -3,8 +3,8 @@
  * `createSubmitter`). On a phone the question does not pause the app, so
  * the preparation of the screenshot can end while it shows; and the screen
  * can stay open a moment after "Discard". The merge is a fake that the test
- * ends when it wants; the form stays open (`isOpen` is always `true`), so
- * only the answer can stop the send.
+ * ends when it wants; the form stays open (`isOpen` is `true`) unless the
+ * test closes it, so only the answer can stop the send.
  */
 import { editDraft, editScreenshot, type FormState, openForm } from '../draft';
 import { ImageTooLargeError } from '../imageSize';
@@ -45,13 +45,14 @@ function harness() {
   const onSent = jest.fn();
   const states: FormState[] = [];
   const gate = createLeaveGate();
+  let open = true;
   const submitter = createSubmitter({
     context: CONTEXT,
     merge,
     send,
     newReference,
     onState: (state) => states.push(state),
-    isOpen: () => true,
+    isOpen: () => open,
     onSent,
     leaving: gate.wait,
   });
@@ -68,6 +69,10 @@ function harness() {
     statuses,
     endMerge: () => endMerge({ base64: 'AAAA' }),
     failMerge: (error: Error) => failMerge(error),
+    /** The form closes: the screen went away. */
+    close: () => {
+      open = false;
+    },
   };
 }
 
@@ -168,6 +173,53 @@ describe('the question when leaving is open while the screenshot is prepared', (
     expect(h.merge).toHaveBeenCalledTimes(1);
     expect(h.send).toHaveBeenCalledTimes(1);
   });
+
+  it('i. a second question closes the first with no answer (Android): nothing is sent; then "Discard": nothing is ever sent', async () => {
+    const h = harness();
+    const done = h.submitter.submit(withScreenshot());
+    h.gate.asked();
+    h.gate.asked();
+    h.gate.answered(false);
+    h.endMerge();
+    await settle();
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.last().status).toBe('preparing');
+    h.gate.answered(true);
+    expect(await done).toBeNull();
+    await settle();
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.statuses()).not.toContain('sending');
+  });
+
+  it('j. two questions stacked (iPhone): "Keep writing" on one sends nothing; "Keep writing" on the other sends one request, up to "Sent"', async () => {
+    const h = harness();
+    const done = h.submitter.submit(withScreenshot());
+    h.gate.asked();
+    h.endMerge();
+    await settle();
+    h.gate.asked();
+    h.gate.answered(false);
+    await settle();
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.last().status).toBe('preparing');
+    h.gate.answered(false);
+    expect((await done)?.status).toBe('sent');
+    expect(h.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('k. the form closes while the answer is awaited, then the box closes with no answer: nothing is sent', async () => {
+    const h = harness();
+    const done = h.submitter.submit(withScreenshot());
+    h.gate.asked();
+    h.endMerge();
+    await settle();
+    h.close();
+    h.gate.answered(false);
+    expect(await done).toBeNull();
+    await settle();
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.statuses()).not.toContain('sending');
+  });
 });
 
 describe('the gate alone', () => {
@@ -181,5 +233,21 @@ describe('the gate alone', () => {
     const empty = createLeaveGate();
     empty.left();
     expect(await empty.wait()).toBe(true);
+  });
+
+  it('an answer with no question open breaks nothing: the next question still holds the send', async () => {
+    const gate = createLeaveGate();
+    gate.answered(false);
+    expect(await gate.wait()).toBe(false);
+    gate.asked();
+    let resolved: boolean | undefined;
+    void gate.wait().then((value) => {
+      resolved = value;
+    });
+    await settle();
+    expect(resolved).toBeUndefined();
+    gate.answered(false);
+    await settle();
+    expect(resolved).toBe(false);
   });
 });
