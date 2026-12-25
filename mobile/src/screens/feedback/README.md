@@ -25,7 +25,7 @@ screen, and its bundle does not contain the preview.
 | `mergeImage.tsx` | The merge on the phone: a view off the screen, and a snapshot with `react-native-view-shot`. |
 | `mergeImage.web.tsx` | The merge on the web: a canvas in memory. |
 | `MarkupPreview.tsx` | Development only: the field alone, a check of the merge, and the state of the folder of the picker. The route `/dev/markup` shows it. |
-| `pick.ts` | What one tap on "Add a screenshot" does, without React: Send waits for the end of the pick, only the last pick counts, and an image that comes when the form cannot take it changes nothing and loses its copy. |
+| `pick.ts` | What one tap on "Add a screenshot" does, without React: Send waits for the end of the last pick, the image of any pick goes in the form when it can, and an image that comes when the form cannot take it changes nothing and loses its copy. |
 | `pageAction.ts`, `watchPage.ts`, `watchPage.web.ts` | On the web only: the next press or key on the page ends the wait for a picked image. On iOS and Android, nothing listens. |
 | `leavePrompt.ts` | The question asked when the user leaves the form, for the state of the form, without React. |
 | `submit.ts` | What one tap on Send does, without React: the merge if the content has no request yet, the request built one time, the send, and the answer. One send at a time. |
@@ -110,9 +110,12 @@ screen, and its bundle does not contain the preview.
   works. The image of that pick can still come after: the form takes it
   if it can, as below. If the user sends before it comes, the message
   leaves without it, and its copy goes.
-- Only the last pick counts. Once a new pick starts, the image of an older
-  one changes nothing in the form, neither the screenshot nor the wait,
-  and its copy is deleted at once.
+- Two picks can run at once on the web: a press ends the wait of the
+  first pick before its dialog answers, a second pick starts, and the user
+  picks in the first dialog. The image of any pick goes in the form when
+  the form can take it, as below; the form takes one image only. The wait
+  belongs to the last pick: a cancel, an error, or a refused image of an
+  older pick does not end it.
 - An image that comes when the form cannot take it (a send runs, the
   message is sent, the form closed, or a screenshot is in the form)
   changes nothing: after "Sent", the "Sent" screen and the reference stay.
@@ -123,7 +126,9 @@ screen, and its bundle does not contain the preview.
   prepared; after "Discard", nothing leaves. While the request leaves:
   "Leave while it sends?", with a text that names the screenshot when the
   message has one; the message can still arrive, so "Leave" is not red,
-  and "Stay" is the default answer. After "Sent", no question.
+  and "Stay" is the default answer. After "Sent", no question. The
+  first "Leave" or "Discard" closes the form; after "Stay" or "Keep
+  writing", the next try asks again.
 - The merge fails (the time limit, the screen closes, a merge refused):
   nothing leaves, and no request is kept; the text, the image, and the
   marks stay, and Send tries again. The image stays too large

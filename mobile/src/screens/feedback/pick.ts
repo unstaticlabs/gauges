@@ -41,9 +41,11 @@ export type PickResult = 'taken' | 'canceled' | 'refused';
  * the next press or key on the page (`watch`) ends the wait too. The image
  * of that pick can still come after: the form takes it if it can.
  *
- * Only the last pick counts: once a new pick starts, the image of an older
- * one changes nothing in the form, neither the screenshot nor the wait,
- * and its copy is deleted at once.
+ * Two picks can run at once on the web: a press ends the wait of the first
+ * pick before its dialog answers, and the user then picks in that first
+ * dialog. So the image of any pick goes in the form when the form can take
+ * it, and the form takes one image only. The wait belongs to the last pick:
+ * a cancel, an error, or a refused image of an older pick does not end it.
  */
 export function createPicker(deps: PickDeps) {
   /** The number of the last pick that started. */
@@ -105,7 +107,7 @@ export function createPicker(deps: PickDeps) {
         return 'canceled';
       }
 
-      const next = isLast() && deps.isOpen() ? takeScreenshot(deps.read(), { image, marks: [] }, deps.newReference) : null;
+      const next = deps.isOpen() ? takeScreenshot(deps.read(), { image, marks: [] }, deps.newReference) : null;
       if (!next) {
         await drop(image);
         if (isLast()) end();

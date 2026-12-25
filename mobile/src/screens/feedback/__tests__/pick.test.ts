@@ -324,7 +324,7 @@ describe('on the web, a press or a key on the page ends the wait', () => {
   });
 });
 
-describe('only the last pick counts', () => {
+describe('two picks: the image of any pick goes in the form when it can, the wait is the one of the last pick', () => {
   /** A first pick with no answer, its wait ended by a press, then a second pick. */
   async function twoPicks() {
     const h = harness(withMessage(), { web: true });
@@ -336,21 +336,60 @@ describe('only the last pick counts', () => {
     return { ...h, first, second };
   }
 
-  it('the image of the first pick is refused and goes: the form waits for the second', async () => {
+  it('the image of the first pick goes in the form; the image of the second is then refused and goes', async () => {
     const { form, first, second, answer, discard } = await twoPicks();
 
     answer(0).resolve(IMAGE);
-    expect(await first).toBe('refused');
-    expect(discard).toHaveBeenCalledWith(IMAGE);
-    expect(form.current.screenshot).toBeNull();
-    expect(form.current.picking).toBe(true);
-    expect(canSend(form.current)).toBe(false);
+    expect(await first).toBe('taken');
+    expect(form.current.screenshot).toEqual({ image: IMAGE, marks: [] });
+    expect(form.current.picking).toBe(false);
+    expect(discard).not.toHaveBeenCalled();
+
+    answer(1).resolve(OTHER);
+    expect(await second).toBe('refused');
+    expect(discard).toHaveBeenCalledWith(OTHER);
+    expect(discard).toHaveBeenCalledTimes(1);
+    expect(form.current.screenshot).toEqual({ image: IMAGE, marks: [] });
+    expect(form.current.picking).toBe(false);
+  });
+
+  it('the image of the first pick goes in the form; a cancel of the second then changes nothing', async () => {
+    const { form, first, second, answer, discard } = await twoPicks();
+
+    answer(0).resolve(IMAGE);
+    expect(await first).toBe('taken');
+    const taken = form.current;
+
+    answer(1).resolve(null);
+    expect(await second).toBe('canceled');
+    expect(form.current).toBe(taken);
+    expect(discard).not.toHaveBeenCalled();
+  });
+
+  it('the image of the second pick goes in the form; the image of the first is then refused and goes', async () => {
+    const { form, first, second, answer, discard } = await twoPicks();
 
     answer(1).resolve(OTHER);
     expect(await second).toBe('taken');
     expect(form.current.screenshot).toEqual({ image: OTHER, marks: [] });
+
+    answer(0).resolve(IMAGE);
+    expect(await first).toBe('refused');
+    expect(discard).toHaveBeenCalledWith(IMAGE);
+    expect(form.current.screenshot).toEqual({ image: OTHER, marks: [] });
     expect(form.current.picking).toBe(false);
-    expect(discard).toHaveBeenCalledTimes(1);
+  });
+
+  it('the image of the first pick is refused while a send runs, and the wait of the second goes on', async () => {
+    const { form, first, answer, discard } = await twoPicks();
+    // The form cannot take an image (a send runs); the wait still belongs to the second pick.
+    const busy = { ...startSending(withMessage(), CONTEXT), picking: true };
+    form.current = busy;
+
+    answer(0).resolve(IMAGE);
+    expect(await first).toBe('refused');
+    expect(discard).toHaveBeenCalledWith(IMAGE);
+    expect(form.current).toBe(busy);
   });
 
   it('a cancel or an error of the first pick does not end the wait of the second', async () => {
