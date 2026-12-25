@@ -212,6 +212,13 @@ export interface Repository {
    * `requires-recent-login`: call `reauthenticate`, then call it again.
    */
   deleteAccount(): Promise<void>;
+  /**
+   * Gives the sign-in proof of the current user (a Firebase ID token), for
+   * the feedback endpoint. Send it to that address only, and never log or
+   * keep it: for one hour, it also gives access to the data of the
+   * account. Rejects with `unauthenticated` when no user is signed in.
+   */
+  signInProof(): Promise<string>;
 
   // --- Profiles -----------------------------------------------------------
 

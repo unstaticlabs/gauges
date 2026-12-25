@@ -35,7 +35,7 @@ example:
 
 | File | Example | What it holds |
 |---|---|---|
-| `.env.local` | `.env.example` | The Firebase web config, the Google web client ID, the website URL, the Apple team ID for the iOS build, an optional App Store Connect API key, and an optional Google Play service account (see "Release builds"). |
+| `.env.local` | `.env.example` | The Firebase web config, the Google web client ID, the website URL, the optional address of the feedback endpoint, the Apple team ID for the iOS build, an optional App Store Connect API key, and an optional Google Play service account (see "Release builds"). |
 | `GoogleService-Info.plist` | `GoogleService-Info.plist.example` | The Firebase config of the iOS app. |
 | `google-services.json` | `google-services.json.example` | The Firebase config of the Android app. |
 | `.firebaserc` | `.firebaserc.example` | The Firebase project for the website deploy. |
@@ -154,6 +154,24 @@ camera permission text is in the `expo-camera` plugin entry of `app.json`.
 The app does not ask for the microphone. The simulator has no camera, so
 test the scan on a device, or paste the link.
 
+## The screenshot picker
+
+The screenshot of a feedback message uses `expo-image-picker`: the photo
+picker of the system on iOS and Android, and the file dialog of the browser
+on the web. The app gets the picked image only. It never asks for access to
+the photo library: the plugin entry in `app.json` sets
+`photosPermission: false` (no photo library text on iOS) and
+`microphonePermission: false`. The camera text stays the one of the QR
+scanner. On Android, the picker adds no permission that `blockedPermissions`
+does not already remove. The feedback form shows the picked image, with
+its marks, between the message and the email (see "Feedback" below). The picker copies the
+picked image into the cache of the app; the app deletes that copy with
+`expo-file-system` when the screenshot leaves the form, and empties that
+folder of the cache at three moments: when the app starts, when the
+feedback form opens, and when the development preview opens. The merge of
+the marks uses `react-native-view-shot` on the phone and a canvas on the
+web. See `src/screens/feedback/README.md`.
+
 ## Reminders
 
 The phone shows one notification a day at a time that the user picks (18:00
@@ -163,6 +181,102 @@ phone schedules it itself, with `expo-notifications`. The website has no
 reminders: Settings shows one line that says that they are in the phone
 app. See `src/reminders/README.md`, also for a test on the simulator with
 no tap.
+
+## Feedback
+
+With `EXPO_PUBLIC_FEEDBACK_URL` set, Settings shows "Help and feedback".
+Its row "Send feedback" opens a form: the kind (a problem, an idea, or
+something else), the message (4,000 characters at most), an optional
+screenshot with its marks (see `src/screens/feedback/README.md`), an
+optional email, and the support code, which is on by default. A
+screenshot never leaves without a message. Above Send, the list
+"What leaves your phone" ("What leaves your device" on the web) names each
+field that the request carries, and the sign-in proof: each login, each
+address, and each other piece of data that the proof holds. Before the
+app could read the proof (offline with an old proof), the line names all
+that each login can share, so that it never names less than the proof
+that leaves at Send. The
+app builds the list and the request from the same object
+(`src/screens/feedback/request.ts`).
+
+Without the setting, Settings shows no feedback section. The address is a
+setting of the deployment, never a value in the code. It must use https,
+because each request carries the sign-in proof of the user. The app
+accepts plain http only to this computer (`localhost`, `127.x.x.x`,
+`[::1]`), for tests, and only in a development build (`npx expo start`).
+The release builds refuse a feedback address that is not https: the app
+then shows no feedback section, whatever env file sets the address.
+`npm run build:ios`, `npm run build:android`, and `npm run deploy:web`
+read the address as Expo reads it for the build, and stop before the
+build when it is not https.
+
+The draft stays in the open form only. The app never writes it to the
+device, and it goes when the form closes. The merged image stays in
+memory too. The picker writes a copy of the picked image to the cache of
+the app; the app deletes it (see "The copy of the picked image" in
+`src/screens/feedback/README.md`).
+
+### The contract of the feedback endpoint
+
+| Part | Form |
+|---|---|
+| Request | One `POST` to `EXPO_PUBLIC_FEEDBACK_URL`, with `Authorization: Bearer <Firebase ID token>` and `Content-Type: application/json`. No cookie, no redirect. The body is JSON in UTF-8, 2,000,000 bytes at most. |
+| Fields | `reference`: a random UUID version 4, in lowercase. `kind`: `problem`, `idea`, or `other`. `message`: 1 to 4,000 characters. `app_version`. `platform`: `ios`, `android`, or `web`. `email`: optional, 254 characters at most. `include_account_id`: `true` when the user keeps the support code; the endpoint then reads the user ID in the ID token, never in the body. The app leaves out `email` when the user types none, and `include_account_id` when the user removes the support code, so that the list above Send names each field of the body: the endpoint reads a missing `email` as no email, and a missing `include_account_id` as `false`. `image_jpeg_base64`: the screenshot with its marks, a JPEG of 1,000,000 bytes at most before the encoding, 1,600 pixels at most on the long side, in base64; only when the user adds a screenshot. The contract also has `error_text` (optional, 1,000 characters at most), which this version of the app never sends. |
+| Answers | `201` with `{"status":"created","reference":"…"}`, or `200` with `{"status":"duplicate","reference":"…"}`: the app shows "Sent" only when the reference is its own. `429`: too many messages. Any other answer, a redirect (the app never follows it), an answer that the app cannot read, or no answer in time: "Could not send". The time is 30 seconds for a message with no screenshot, and 60 seconds with one; it counts from the read of the ID token to the answer. With a screenshot, the merge of the marks comes first, with its own limit, and does not count in the 60 seconds. No answer from the network, also when the app cannot read the ID token for lack of network: "Could not reach Gauges". In a browser, a redirect gives "Could not send" only when it answers the `POST` with the CORS headers of the website. When it answers the preflight, or comes without those headers, the browser gives a network error, and the app shows "Could not reach Gauges". The browser never follows the redirect, so the ID token never leaves for its target. |
+| Browser | The website calls the endpoint from another origin, so the endpoint answers the preflight (`OPTIONS`) and allows the origin of the website, the method `POST`, and the headers `authorization` and `content-type`. `npm run deploy:web` adds the origin of the endpoint to the Content-Security-Policy. |
+
+The app makes the reference when the form opens, and builds the body one
+time, at the first Send of a content. With a screenshot, that first Send
+merges the marks into the image, one time. "Try again" sends the same
+bytes with the same reference, and never merges again: a new merge of the
+same marks can give another file. So the endpoint gets the same file,
+byte for byte, and can keep one message when the first answer was lost.
+A change of the content makes a new reference. The content is the text
+fields, the picked image, and its marks. When the content becomes again
+one that the form sent without "Sent" (an edit, then its undo), the form
+takes that request back, with its reference and its bytes. A request with
+an image holds it twice in memory, in base64 (in its fields and in its
+body): about 2.8 MB. So the form keeps at most 3 of them, and
+forgets a request as soon as its image leaves the form ("Remove", or
+another image): the content of a forgotten request gets a new reference
+if it comes back.
+After "Sent", the form shows the reference, so that the user can name
+the message later. The app never tries again by itself.
+
+The app sends with one `fetch`, which refuses a redirect, so it cannot
+know how many bytes left. While a message with a screenshot leaves, a
+text names the step ("Preparing your screenshot…", then the send) and a
+bar shows that it runs, with no percentage.
+
+### The example feedback service
+
+`scripts/feedback-server.ts` is a small feedback service that follows the
+contract, for tests by hand and for the automatic tests. It keeps the
+messages in memory and never prints the sign-in proof.
+
+```sh
+npm run feedback-server                           # http://127.0.0.1:8787/feedback
+npm run feedback-server -- --mode drop-first      # see the modes below
+```
+
+Then start the app with the address, for example
+`EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback npx expo start --web --clear`.
+While the service runs, type a mode and press Enter to change it:
+
+| Mode | What it does with a valid request |
+|---|---|
+| `created` | Keeps it and answers `created`. The same reference with the same bytes gets `duplicate`; with other bytes, 409 `conflict`. |
+| `drop-first` | Keeps the first new message, then closes the connection with no answer. Then as `created`. |
+| `rate-limited` | Answers 429. |
+| `unavailable` | Answers 503, as an endpoint that is turned off. |
+| `slow` | Keeps it, and answers after 35 seconds (`--slow-ms` changes it). |
+
+On the Android emulator, run `adb reverse tcp:8787 tcp:8787` and use
+`http://localhost:8787/feedback`. A real phone needs an https address.
+
+The tests in `src/screens/feedback/__tests__/` start the service on a free
+port and send real requests to it, with the `fetch` of Node.js. Nothing
+mocks the network.
 
 ## Check the code
 
@@ -181,7 +295,7 @@ The release builds need the config of your deployment (see "Config").
 
 | Command | What it does |
 |---|---|
-| `npm run deploy:web` | Builds the website into `dist/` and checks it: no emulator host, the config of `.env.local`, the Content-Security-Policy hashes, and no HTML comment in the static pages. It prints the deploy command. With `-- --deploy`, it also deploys to Firebase Hosting. |
+| `npm run deploy:web` | Builds the website into `dist/` and checks it: no emulator host, the config of `.env.local`, the Content-Security-Policy hashes, and no HTML comment in the static pages. It refuses to build while a page in `public/` holds a mark of a fact to give before publication, such as `[HOST NAME AND COUNTRY: TO BE GIVEN BEFORE PUBLICATION]`. It prints the deploy command. With `-- --deploy`, it also deploys to Firebase Hosting. |
 | `npm run build:android` | A clean prebuild, then a signed Android App Bundle in `build/`. Add `-- --apk` for an APK too. Add `-- --upload` to upload the bundle to a Google Play track after the build (it needs the service account below). |
 | `npm run build:ios` | A clean prebuild, then a signed `.ipa` in `build/`. Add `-- --unsigned` for a compile check without signing. Add `-- --upload` to upload the `.ipa` to App Store Connect after the export (it needs the API key below). |
 

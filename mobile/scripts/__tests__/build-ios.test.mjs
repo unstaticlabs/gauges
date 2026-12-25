@@ -7,7 +7,7 @@
 // sign, and upload nothing, and they never read a real .env.local.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -44,12 +44,19 @@ done`,
 };
 
 /** Makes a folder with the script, a fake config, and the stand-in tools. */
-function setup({ env = [], keyFile = true } = {}) {
+function setup({ env = [], keyFile = true, linkedScripts = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'build-ios-'));
   roots.push(root);
   const mobile = join(root, 'mobile');
-  mkdirSync(join(mobile, 'scripts'), { recursive: true });
-  copyFileSync(SCRIPT, join(mobile, 'scripts', 'build-ios.sh'));
+  // With linkedScripts, mobile/scripts is a link to the folder that holds the scripts.
+  const scripts = linkedScripts ? join(root, 'shared-scripts') : join(mobile, 'scripts');
+  mkdirSync(scripts, { recursive: true });
+  mkdirSync(mobile, { recursive: true });
+  if (linkedScripts) symlinkSync(scripts, join(mobile, 'scripts'));
+  copyFileSync(SCRIPT, join(scripts, 'build-ios.sh'));
+  copyFileSync(join(dirname(SCRIPT), 'feedback-origin.mjs'), join(scripts, 'feedback-origin.mjs'));
+  // The check of the feedback address reads the env files with the loader of Expo.
+  symlinkSync(join(dirname(SCRIPT), '..', 'node_modules'), join(mobile, 'node_modules'));
   writeFileSync(join(mobile, 'app.json'), JSON.stringify({ expo: { version: '2.1.0', ios: { buildNumber: '42' } } }));
   writeFileSync(join(mobile, 'package.json'), '{}');
   writeFileSync(join(mobile, 'GoogleService-Info.plist'), 'plist');
@@ -70,9 +77,11 @@ function setup({ env = [], keyFile = true } = {}) {
 }
 
 function run(ctx, args, extraEnv = {}) {
+  // The config comes from the fake .env.local only, not from the shell of the person who runs the tests.
+  const shell = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('EXPO_PUBLIC_')));
   const result = spawnSync('sh', [join(ctx.mobile, 'scripts', 'build-ios.sh'), ...args], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${ctx.bin}:${process.env.PATH}`, FAKE_LOG: ctx.log, ...extraEnv },
+    env: { ...shell, PATH: `${ctx.bin}:${process.env.PATH}`, FAKE_LOG: ctx.log, ...extraEnv },
   });
   const calls = existsSync(ctx.log) ? readFileSync(ctx.log, 'utf8').trim().split('\n') : [];
   return { status: result.status, out: `${result.stdout}${result.stderr}`, calls };
@@ -172,4 +181,78 @@ test('still refuses demo mode, also with --upload', () => {
   assert.equal(empty.status, 1);
   assert.match(empty.out, /has no value in \.env\.local/);
   assert.deepEqual(empty.calls, []);
+});
+
+test('refuses a feedback address that is not https, from .env.local or from the shell', () => {
+  const fromFile = setup({ env: ['EXPO_PUBLIC_FEEDBACK_URL=http://127.0.0.1:8787/feedback'] });
+  const file = run(fromFile, []);
+  assert.equal(file.status, 1);
+  assert.match(file.out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
+  assert.ok(!file.calls.some((c) => c.startsWith('xcodebuild')), 'nothing is built');
+
+  const fromShell = setup();
+  const shell = run(fromShell, [], { EXPO_PUBLIC_FEEDBACK_URL: 'http://localhost:8787/feedback' });
+  assert.equal(shell.status, 1);
+  assert.match(shell.out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
+});
+
+test('builds with an https feedback address, or with none', () => {
+  for (const env of [['EXPO_PUBLIC_FEEDBACK_URL=https://feedback.example.com/v1'], ['EXPO_PUBLIC_FEEDBACK_URL='], []]) {
+    const ctx = setup({ env });
+    const { status, out } = run(ctx, []);
+    assert.equal(status, 0, out);
+  }
+});
+
+/**
+ * The ways an env file can give a release build an http address, as Expo
+ * reads the files for a release build: each `.env*` file of production
+ * mode, the last line of a key written twice, the `export` form, and
+ * spaces around "=". Each must stop the build.
+ */
+const HTTP = 'http://127.0.0.1:8787/feedback';
+const HTTP_FROM_FILES = [
+  ['.env', `EXPO_PUBLIC_FEEDBACK_URL=${HTTP}`],
+  ['.env.production', `EXPO_PUBLIC_FEEDBACK_URL=${HTTP}`],
+  ['.env.production.local', `EXPO_PUBLIC_FEEDBACK_URL=${HTTP}`],
+  ['.env.local', `EXPO_PUBLIC_FEEDBACK_URL=https://feedback.example.com/v1\nEXPO_PUBLIC_FEEDBACK_URL=${HTTP}`],
+  ['.env.local', `export EXPO_PUBLIC_FEEDBACK_URL=${HTTP}`],
+  ['.env.local', `EXPO_PUBLIC_FEEDBACK_URL = ${HTTP}`],
+];
+
+test('refuses an http feedback address from any env file that Expo reads for a release build', async (t) => {
+  for (const [file, lines] of HTTP_FROM_FILES) {
+    await t.test(`${file}: ${lines.replaceAll('\n', ' / ')}`, () => {
+      const ctx = setup({});
+      appendFileSync(join(ctx.mobile, file), `${lines}\n`);
+      const { status, out, calls } = run(ctx, []);
+      assert.equal(status, 1, `${file}: ${lines}\n${out}`);
+      assert.match(out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
+      assert.ok(!calls.some((c) => c.startsWith('xcodebuild')), 'nothing is built');
+    });
+  }
+});
+
+test('refuses an http feedback address when the scripts folder is a link', () => {
+  const ctx = setup({ env: [`EXPO_PUBLIC_FEEDBACK_URL=${HTTP}`], linkedScripts: true });
+  const { status, out, calls } = run(ctx, []);
+  assert.equal(status, 1, out);
+  assert.match(out, /STOP: EXPO_PUBLIC_FEEDBACK_URL must be an https address/);
+  assert.ok(!calls.some((c) => c.startsWith('xcodebuild')), 'nothing is built');
+});
+
+test('builds when only .env.development has an http feedback address, as Expo skips it in a release build', () => {
+  const ctx = setup({});
+  writeFileSync(join(ctx.mobile, '.env.development'), `EXPO_PUBLIC_FEEDBACK_URL=${HTTP}\n`);
+  const { status, out } = run(ctx, []);
+  assert.equal(status, 0, out);
+});
+
+test('stops before the build when it cannot read the env files with the loader of Expo', () => {
+  const ctx = setup({});
+  rmSync(join(ctx.mobile, 'node_modules'));
+  const { status, out, calls } = run(ctx, []);
+  assert.equal(status, 1, out);
+  assert.match(out, /STOP: Could not read EXPO_PUBLIC_FEEDBACK_URL from the env files/);
+  assert.deepEqual(calls, []);
 });

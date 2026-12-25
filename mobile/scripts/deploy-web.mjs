@@ -8,11 +8,15 @@
  *
  * It needs the config of your deployment: `.env.local` with the Firebase
  * web config (see `.env.example`), and `.firebaserc` with the same project
- * (see `.firebaserc.example`). It refuses to build in demo mode.
+ * (see `.firebaserc.example`). It refuses to build in demo mode, and while
+ * a page in `public/` holds a mark of a fact to give before publication.
  *
- * `firebase.json` has the placeholder `${FIREBASE_AUTH_DOMAIN}` in the
- * Content-Security-Policy. The script writes `firebase.deploy.json` with
- * the auth domain of `.env.local`, and the deploy uses that file.
+ * `firebase.json` has the placeholders `${FIREBASE_AUTH_DOMAIN}` and
+ * `${FEEDBACK_ORIGIN}` in the Content-Security-Policy. The script writes
+ * `firebase.deploy.json` with the auth domain of `.env.local`, and with the
+ * origin of `EXPO_PUBLIC_FEEDBACK_URL` when it is set, so that the browser
+ * can send feedback. It reads that address as Expo reads it for the build.
+ * The deploy uses that file.
  *
  * Run it from any folder. It writes `mobile/dist/`, the folder that
  * `mobile/firebase.json` serves.
@@ -23,7 +27,8 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { findComments, isStaticPage } from './static-pages.mjs';
+import { bundleHasFeedbackUrl, feedbackOrigin as readFeedbackOrigin, releaseFeedbackUrl } from './feedback-origin.mjs';
+import { findComments, findPlaceholders, isStaticPage } from './static-pages.mjs';
 
 const EMULATOR_VAR = 'EXPO_PUBLIC_FIREBASE_EMULATOR_HOST';
 const REQUIRED_VARS = [
@@ -114,11 +119,47 @@ if (hostingProject !== projectId) {
 const authDomain = process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN;
 if (!/^[a-z0-9.-]+$/.test(authDomain)) fail(`EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN "${authDomain}" is not a host name.`);
 
-// The Hosting config with the auth domain of this deployment.
+// The feedback endpoint is optional. When it is set, the website must use
+// https for it, and the browser must be allowed to reach its origin.
+// The script reads the address with the loader of Expo, as the release
+// builds do, so that it checks the address that the bundle will hold.
+const FEEDBACK_VAR = 'EXPO_PUBLIC_FEEDBACK_URL';
+const feedbackRaw = releaseFeedbackUrl(root);
+const feedbackUrl = feedbackRaw.trim();
+let feedbackOrigin = '';
+if (feedbackUrl) {
+  const checked = readFeedbackOrigin(feedbackUrl);
+  if (checked.error) fail(`${FEEDBACK_VAR} ${checked.error}`);
+  feedbackOrigin = checked.origin;
+}
+
+// The static pages go online as they are. A page that still holds a mark of
+// a fact to give, for example "[HOST NAME AND COUNTRY: TO BE GIVEN BEFORE
+// PUBLICATION]", must not: the script stops before the build, so it never
+// prints or runs the deploy command.
+const publicDir = join(root, 'public');
+const marks = readdirSync(publicDir)
+  .filter((name) => name.endsWith('.html'))
+  .sort()
+  .flatMap((name) => findPlaceholders(read(join(publicDir, name))).map((mark) => `${name}: ${mark}`));
+if (marks.length > 0) {
+  fail(
+    `The pages in public/ still hold facts to give before publication:\n  ${marks.join('\n  ')}\n` +
+      'Write the facts in place of the marks, then run this script again. Nothing was built or deployed.',
+  );
+}
+
+// The Hosting config with the auth domain and the feedback origin of this deployment.
 const AUTH_PLACEHOLDER = '${FIREBASE_AUTH_DOMAIN}';
+const FEEDBACK_PLACEHOLDER = '${FEEDBACK_ORIGIN}';
 const hostingTemplate = read(join(root, 'firebase.json'));
 if (!hostingTemplate.includes(AUTH_PLACEHOLDER)) fail(`firebase.json has no ${AUTH_PLACEHOLDER} placeholder.`);
-const hostingConfig = hostingTemplate.split(AUTH_PLACEHOLDER).join(authDomain);
+if (!hostingTemplate.includes(FEEDBACK_PLACEHOLDER)) fail(`firebase.json has no ${FEEDBACK_PLACEHOLDER} placeholder.`);
+const hostingConfig = hostingTemplate
+  .split(AUTH_PLACEHOLDER)
+  .join(authDomain)
+  .split(FEEDBACK_PLACEHOLDER)
+  .join(feedbackOrigin ? ` ${feedbackOrigin}` : '');
 const DEPLOY_CONFIG = 'firebase.deploy.json';
 writeFileSync(join(root, DEPLOY_CONFIG), hostingConfig);
 const DEPLOY_ARGS = ['firebase-tools@latest', 'deploy', '--only', 'hosting', '--project', projectId, '--config', DEPLOY_CONFIG];
@@ -181,8 +222,12 @@ for (const [name, value] of [
     problems.push(`The bundle does not contain the ${name} of .env.local. Expo did not read the config.`);
   }
 }
+if (feedbackUrl && !bundleHasFeedbackUrl(bundle, feedbackRaw)) {
+  problems.push(`The bundle does not contain the feedback address of ${FEEDBACK_VAR}. Expo did not read the config.`);
+}
 if (problems.length === 0) {
   console.log(`Checked: the bundle uses the project ${projectId}, with no emulator host, so the anonymous login of the website is off.`);
+  console.log(feedbackUrl ? `Checked: the website can send feedback to ${feedbackOrigin}.` : 'No feedback address: Settings shows no feedback section.');
 }
 
 // Each inline script must match a hash in the Content-Security-Policy.

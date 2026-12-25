@@ -24,7 +24,9 @@ export type IconName =
   | 'arrowRight'
   | 'more'
   | 'pause'
-  | 'play';
+  | 'play'
+  | 'undo'
+  | 'image';
 
 export interface IconProps {
   name: IconName;
@@ -111,6 +113,14 @@ export function Icon({ name, color, size = 24, strokeWidth = 2 }: IconProps) {
       {name === 'pause' && <Path d="M9 5v14M15 5v14" {...stroke} strokeWidth={strokeWidth + 0.5} />}
       {name === 'play' && <Path d="M8 5.5v13l10.5-6.5L8 5.5z" {...stroke} />}
       {name === 'repeat' && <Path d="M17 3l3 3-3 3M4 11V9a3 3 0 013-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 01-3 3H4" {...stroke} />}
+      {name === 'undo' && <Path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 010 11H11" {...stroke} />}
+      {name === 'image' && (
+        <>
+          <Rect x={3.5} y={4.5} width={17} height={15} rx={2} {...stroke} />
+          <Path d="M3.5 16l5-5 4 4 2.5-2.5 5 5" {...stroke} />
+          <Circle cx={15.5} cy={9} r={1.5} {...stroke} />
+        </>
+      )}
     </Svg>
   );
 }

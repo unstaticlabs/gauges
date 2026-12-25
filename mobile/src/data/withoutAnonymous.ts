@@ -66,6 +66,10 @@ export function withoutAnonymous(port: AuthPort): AuthPort {
       requireLogin();
       return port.deleteUser();
     },
+    idToken: async () => {
+      requireLogin();
+      return port.idToken();
+    },
   };
   const { beforeDelete } = port;
   if (beforeDelete) {

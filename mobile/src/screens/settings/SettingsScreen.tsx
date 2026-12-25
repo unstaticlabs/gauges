@@ -15,6 +15,7 @@ import { confirm } from '@/ui/platform';
 import { useTheme } from '@/ui/theme';
 
 import { AccountSection } from '../account/AccountSection';
+import { HelpSection } from '../feedback/HelpSection';
 import { MemberAvatars } from '../labels/MemberAvatars';
 import { Section } from '../Section';
 import { WebsiteLinks } from '../WebsiteLinks';
@@ -25,7 +26,8 @@ const MAX_WIDTH = 640;
 /**
  * Settings, as one flat page: the name of the user, the labels, the
  * reminders, the archived gauges (only when there are some), the account,
- * and a footer with the legal links and the version.
+ * "Help and feedback" (only when the feedback endpoint is set), and a
+ * footer with the legal links and the version.
  */
 export function SettingsScreen() {
   const { colors, spacing } = useTheme();
@@ -51,6 +53,7 @@ export function SettingsScreen() {
         <RemindersSection />
         <ArchivedSection />
         <AccountSection />
+        <HelpSection />
         <Footer />
       </View>
     </ScrollView>

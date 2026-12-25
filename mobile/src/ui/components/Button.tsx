@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../theme';
@@ -16,8 +17,18 @@ export interface ButtonProps {
   disabled?: boolean;
   busy?: boolean;
   accessibilityHint?: string;
+  /** The name that screen readers hear, when it is not the label. */
+  accessibilityLabel?: string;
+  /**
+   * A longer label whose width the button keeps, so that the button does not
+   * change size when its label changes: for example "Copy reference", while
+   * the label is "Copied" for a moment. The label must not be longer.
+   */
+  widthLabel?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
+  /** The pressable view, for example to move the focus of a screen reader to the button. */
+  ref?: Ref<ComponentRef<typeof View>>;
 }
 
 /**
@@ -33,8 +44,11 @@ export function Button({
   disabled = false,
   busy = false,
   accessibilityHint,
+  accessibilityLabel = label,
+  widthLabel,
   testID,
   style,
+  ref,
 }: ButtonProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const background = {
@@ -56,11 +70,24 @@ export function Button({
   const textOnly = variant === 'plain' || variant === 'danger';
   const shownBackground = disabled && !textOnly ? colors.field : background;
   const shownForeground = disabled ? colors.textMuted : foreground;
+  const row = (text: string) => (
+    <>
+      {busy ? (
+        <ActivityIndicator color={shownForeground} />
+      ) : icon ? (
+        <Icon name={icon} color={shownForeground} size={20} />
+      ) : null}
+      <Text style={[typography.bodyStrong, { color: shownForeground }]} numberOfLines={1}>
+        {text}
+      </Text>
+    </>
+  );
 
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
@@ -77,16 +104,22 @@ export function Button({
         style,
       ]}
     >
-      <View style={[styles.content, { gap: spacing.sm }]}>
-        {busy ? (
-          <ActivityIndicator color={shownForeground} />
-        ) : icon ? (
-          <Icon name={icon} color={shownForeground} size={20} />
-        ) : null}
-        <Text style={[typography.bodyStrong, { color: shownForeground }]} numberOfLines={1}>
-          {label}
-        </Text>
-      </View>
+      {widthLabel ? (
+        <View>
+          {/* The longer label, unseen and unheard, gives the button its width. */}
+          <View
+            style={[styles.content, styles.unseen, { gap: spacing.sm }]}
+            aria-hidden
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {row(widthLabel)}
+          </View>
+          <View style={[styles.content, styles.over, { gap: spacing.sm }]}>{row(label)}</View>
+        </View>
+      ) : (
+        <View style={[styles.content, { gap: spacing.sm }]}>{row(label)}</View>
+      )}
     </Pressable>
   );
 }
@@ -100,5 +133,16 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  unseen: {
+    opacity: 0,
+  },
+  over: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    justifyContent: 'center',
   },
 });
