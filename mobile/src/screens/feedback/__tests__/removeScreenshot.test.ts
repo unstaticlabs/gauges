@@ -86,12 +86,21 @@ describe('one removal, from "too large"', () => {
     expect(leavesYourPhone(request, guessProof(null), after.screenshot !== null).map((item) => item.key)).not.toContain('screenshot');
   });
 
-  it('without a message: the screenshot goes, and Send stays off', async () => {
-    const run = removalOf(tooLarge(''), true);
+  it('without a message: the screenshot goes, "too large" goes, and Send waits for a message', async () => {
+    // "Too large" with a message, then the message erased: the form stays "too large".
+    const start = editDraft(tooLarge(), { message: '' }, uuid);
+    expect(start.status).toBe('tooLarge');
+    expect(showsRemoveUnderStatus(start)).toBe(true);
+    const run = removalOf(start, true);
+
     expect(await askToRemoveScreenshot(run.state().screenshot, run.removal)).toBe(true);
-    expect(run.state().screenshot).toBeNull();
+    const after = run.state();
+    expect(after.screenshot).toBeNull();
+    expect(after.status).toBe('editing');
+    expect(showsRemoveUnderStatus(after)).toBe(false);
     expect(run.discard).toHaveBeenCalledTimes(1);
-    expect(canSend(run.state())).toBe(false);
+    expect(canSend(after)).toBe(false);
+    expect(canSend(editDraft(after, { message: MESSAGE }, uuid))).toBe(true);
   });
 
   it('"Cancel" in the question changes nothing and deletes nothing', async () => {
