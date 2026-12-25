@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
 import { Redirect, useNavigation, usePreventRemove, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, type HostInstance, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,7 +10,7 @@ import { FEEDBACK_URL, getRepository } from '@/data';
 import { errorMessage, t } from '@/i18n';
 import { useSession, useToast } from '@/state';
 import { Button, Icon, TextField, TOUCH_TARGET } from '@/ui/components';
-import { confirm, useAndroidKeyboardHeight } from '@/ui/platform';
+import { confirm, type ConfirmOptions, useAndroidKeyboardHeight } from '@/ui/platform';
 import { fonts, useTheme } from '@/ui/theme';
 
 import { Section } from '../Section';
@@ -19,6 +19,7 @@ import { formAnnouncement, statusText, supportCodeAnnouncement } from './announc
 import { screenshotCleanup } from './cleanup';
 import { discardPickedImage } from './discardImage';
 import { canSend, editDraft, editScreenshot, type FormState, type FormStatus, isBusy, openForm, showsRemoveUnderStatus } from './draft';
+import { leavePrompt } from './leavePrompt';
 import type { ScreenshotDraft } from './markup';
 import { useImageMerger } from './mergeImage';
 import { createPicker } from './pick';
@@ -42,6 +43,7 @@ import { ScreenshotField, screenshotRemoval } from './ScreenshotField';
 import { sendFeedback } from './send';
 import { createSubmitter } from './submit';
 import { useAnnouncer } from './useAnnouncer';
+import { watchPage } from './watchPage';
 
 const MAX_WIDTH = 640;
 
@@ -106,17 +108,17 @@ function useProofContents(): [ProofContents, (token: string) => void] {
 /**
  * Deletes what the device keeps of a screenshot: the folder of the picker
  * is emptied when the form opens, and the copy of the picked image goes
- * when the form closes (see `cleanup.ts`).
+ * when the form closes (see `cleanup.ts`). At the close, it reads the form
+ * as it is then (`form`, the same reference as the picker reads), not as it was at the last render: an image that
+ * the form took just before it closed goes too.
  */
-function useScreenshotCleanup(screenshot: ScreenshotDraft | null) {
-  const latest = useRef(screenshot);
+function useScreenshotCleanup(form: RefObject<FormState>) {
   useEffect(() => {
-    latest.current = screenshot;
-  }, [screenshot]);
-  useEffect(() => {
+    // The form as it is at the close: the ref is the form, not an element that React renders.
+    const now = () => form.current;
     void screenshotCleanup.opened();
-    return () => void screenshotCleanup.left(latest.current);
-  }, []);
+    return () => void screenshotCleanup.left(now().screenshot);
+  }, [form]);
 }
 
 function FeedbackForm({ url }: { url: string }) {
@@ -124,8 +126,9 @@ function FeedbackForm({ url }: { url: string }) {
   const insets = useSafeAreaInsets();
   const keyboardHeight = useAndroidKeyboardHeight();
   const [form, setForm] = useState<FormState>(() => openForm(randomUUID));
-  // The form as it is now, also before the next render: the submitter and the
-  // picker read it when their wait ends. Each change goes through `write`.
+  // The form as it is now, also before the next render. Each change goes
+  // through `write`. The picker reads it again when its wait ends; the
+  // submitter reads it once, at the tap on Send; the cleanup reads it at the close.
   const current = useRef(form);
   const write = (next: FormState) => {
     current.current = next;
@@ -140,13 +143,9 @@ function FeedbackForm({ url }: { url: string }) {
     },
     [],
   );
-  useScreenshotCleanup(form.screenshot);
+  useScreenshotCleanup(current);
 
-  const draftHasContent = form.draft.message.trim() !== '' || form.draft.email.trim() !== '';
-  const { leave } = useDiscardPrompt(
-    (draftHasContent || form.screenshot !== null) && form.status !== 'sent',
-    draftHasContent ? t.feedback.unsavedTitle : t.feedback.unsavedScreenshotTitle,
-  );
+  const { leave } = useLeavePrompt(leavePrompt(form, ON_WEB) !== null, () => leavePrompt(current.current, ON_WEB));
   const { announce, region } = useAnnouncer('feedback-live');
   useSendAnnouncement(form.status, form.screenshot !== null, announce);
 
@@ -165,6 +164,7 @@ function FeedbackForm({ url }: { url: string }) {
       isOpen: () => mounted.current,
       discard: discardPickedImage,
       newReference: randomUUID,
+      watch: watchPage,
     });
     return (await picker.current.add()) === 'taken';
   };
@@ -587,20 +587,25 @@ function moveFocus(element: HostInstance | null) {
   else AccessibilityInfo.sendAccessibilityEvent(element, 'focus');
 }
 
-/** Asks before the user leaves a form with a text or a screenshot that was not sent: the form keeps nothing. */
-function useDiscardPrompt(unsent: boolean, title: string): { leave: () => void } {
+/**
+ * Asks before the user leaves the form (`leavePrompt`): with a text or a
+ * screenshot that was not sent, the form keeps nothing; while the request
+ * leaves, the message can still arrive. The question is chosen for the form
+ * as it is when the user leaves (`ask`). A send that ends while the
+ * question shows does not close it.
+ */
+function useLeavePrompt(asks: boolean, ask: () => ConfirmOptions | null): { leave: () => void } {
   const navigation = useNavigation();
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
 
-  usePreventRemove(unsent && !leaving, ({ data }) => {
-    void confirm({
-      title,
-      message: ON_WEB ? t.feedback.unsavedBodyWeb : t.feedback.unsavedBody,
-      confirmLabel: t.feedback.discard,
-      cancelLabel: t.feedback.keepWriting,
-      destructive: true,
-    }).then((ok) => {
+  usePreventRemove(asks && !leaving, ({ data }) => {
+    const question = ask();
+    if (!question) {
+      navigation.dispatch(data.action);
+      return;
+    }
+    void confirm(question).then((ok) => {
       if (ok) navigation.dispatch(data.action);
     });
   });

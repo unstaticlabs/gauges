@@ -25,7 +25,9 @@ screen, and its bundle does not contain the preview.
 | `mergeImage.tsx` | The merge on the phone: a view off the screen, and a snapshot with `react-native-view-shot`. |
 | `mergeImage.web.tsx` | The merge on the web: a canvas in memory. |
 | `MarkupPreview.tsx` | Development only: the field alone, a check of the merge, and the state of the folder of the picker. The route `/dev/markup` shows it. |
-| `pick.ts` | What one tap on "Add a screenshot" does, without React: Send waits for the end of the pick, and an image that comes when the form cannot take it changes nothing and loses its copy. |
+| `pick.ts` | What one tap on "Add a screenshot" does, without React: Send waits for the end of the pick, only the last pick counts, and an image that comes when the form cannot take it changes nothing and loses its copy. |
+| `pageAction.ts`, `watchPage.ts`, `watchPage.web.ts` | On the web only: the next press or key on the page ends the wait for a picked image. On iOS and Android, nothing listens. |
+| `leavePrompt.ts` | The question asked when the user leaves the form, for the state of the form, without React. |
 | `submit.ts` | What one tap on Send does, without React: the merge if the content has no request yet, the request built one time, the send, and the answer. One send at a time. |
 | `cleanup.ts` | What the form deletes of a screenshot, and when. |
 | `removeScreenshot.ts` | The one path of each "Remove", without React: the question, the delete of the copy, and the screenshot out of the form. |
@@ -95,16 +97,38 @@ screen, and its bundle does not contain the preview.
   Send is off, and "Add a screenshot" shows that it works. On an iPhone,
   the picker closes before the image is ready, so this can last a moment
   after the picker closed. A cancel, or an image that cannot be opened,
-  gives Send back.
+  gives Send back. On iOS and Android, only the answer of the picker ends
+  this wait: the form can be touched while the image comes.
+- On the web, the wait also ends at the next press or key on the page,
+  whichever comes first. While the file dialog is open, the page gets no
+  press and no key, and some browsers never say that the dialog closed
+  with no file. The press that opened the dialog does not count, and
+  neither do the focus coming back, a change of visibility, a move of the
+  pointer, a scroll, a key let go, or a held key that repeats
+  (`pageAction.ts`). The press or the key does what it always does: a key
+  typed in a field is kept, and a press on "Add a screenshot" or Send
+  works. The image of that pick can still come after: the form takes it
+  if it can, as below. If the user sends before it comes, the message
+  leaves without it, and its copy goes.
+- Only the last pick counts. Once a new pick starts, the image of an older
+  one changes nothing in the form, neither the screenshot nor the wait,
+  and its copy is deleted at once.
 - An image that comes when the form cannot take it (a send runs, the
-  message is sent, or the form closed) changes nothing: after "Sent", the
-  "Sent" screen and the reference stay. Its copy is deleted at once
-  (`pick.ts`).
+  message is sent, the form closed, or a screenshot is in the form)
+  changes nothing: after "Sent", the "Sent" screen and the reference stay.
+  Its copy is deleted at once (`pick.ts`).
+- Leaving the form asks first (`leavePrompt.ts`), for the form as it is
+  then. With a text or a screenshot that was not sent: "Discard your
+  message?" or "Discard your screenshot?", also while the screenshot is
+  prepared; after "Discard", nothing leaves. While the request leaves:
+  "Leave while it sends?", with a text that names the screenshot when the
+  message has one; the message can still arrive, so "Leave" is not red,
+  and "Stay" is the default answer. After "Sent", no question.
 - The merge fails (the time limit, the screen closes, a merge refused):
   nothing leaves, and no request is kept; the text, the image, and the
   marks stay, and Send tries again. The image stays too large
   (`ImageTooLargeError`): nothing leaves, and Send stays off until the
-  screenshot changes (removed, replaced, or new marks). Typing in the
+  screenshot changes (removed, or new marks). Typing in the
   message or the email does not bring it back. In that state only, a
   "Remove the screenshot" button shows under the error, above Send: on a
   small screen, "Remove" in the field can be more than a screen higher. It
@@ -123,7 +147,8 @@ picker for nothing else. It deletes that copy with `discardPickedImage`:
   `removeScreenshot.ts`);
 - when the picked file cannot be opened;
 - when the picked image comes when the form cannot take it: a send runs,
-  the message is sent, or the form closed (`pick.ts`);
+  the message is sent, the form closed, a screenshot is in the form, or a
+  newer pick started (`pick.ts`);
 - when the feedback form closes, and after the message is sent
   (`cleanup.ts`; the development preview deletes it when the page closes).
 

@@ -449,6 +449,12 @@ export const en = {
     unsavedBodyWeb: 'It is not saved on this device.',
     discard: 'Discard',
     keepWriting: 'Keep writing',
+    /** Leaving the form while the request leaves: the message can still arrive, so nothing is discarded. */
+    leaveWhileSendingTitle: 'Leave while it sends?',
+    leaveWhileSendingScreenshot: 'Your message and your screenshot are on their way. They can still arrive, and you will not see the reference.',
+    leaveWhileSendingMessage: 'Your message is on its way. It can still arrive, and you will not see the reference.',
+    leave: 'Leave',
+    stay: 'Stay',
   },
 
   /** The screenshot of a feedback message, and its mark-up screen. */

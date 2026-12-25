@@ -19,7 +19,7 @@ function cacheUri(): string | null {
 
 /**
  * Deletes the copy of the picked image. Call it when the screenshot leaves
- * the form: "Remove", a new image in its place, the form closes, or the
+ * the form: "Remove", the form closes, or the
  * message is sent. Resolves `true` when no copy is left: the copy is
  * deleted, or the image is not a file of the device. Resolves `false` when
  * the delete did not happen: a file of the device (`file:`) that is not a
