@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
-import { Redirect, useNavigation, usePreventRemove, useRouter } from 'expo-router';
+import { Redirect, usePreventRemove, useRouter } from 'expo-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, type HostInstance, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -593,20 +593,29 @@ function moveFocus(element: HostInstance | null) {
  * leaves, the message can still arrive. The question is chosen for the form
  * as it is when the user leaves (`ask`). A send that ends while the
  * question shows does not close it.
+ *
+ * The screen keeps refusing its removal while `preventRemove` is `true`,
+ * even for the action it refused: so the way out lifts the protection and
+ * calls `repeat`, which repeats the refused action once. `released` is not
+ * `leaving`: it closes nothing by itself, so the form goes back once only.
  */
 function useLeavePrompt(asks: boolean, ask: () => ConfirmOptions | null): { leave: () => void } {
-  const navigation = useNavigation();
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
+  const [released, setReleased] = useState(false);
 
-  usePreventRemove(asks && !leaving, ({ data }) => {
+  usePreventRemove(asks && !leaving && !released, ({ repeat }) => {
+    const go = () => {
+      setReleased(true);
+      repeat();
+    };
     const question = ask();
     if (!question) {
-      navigation.dispatch(data.action);
+      go();
       return;
     }
     void confirm(question).then((ok) => {
-      if (ok) navigation.dispatch(data.action);
+      if (ok) go();
     });
   });
 
