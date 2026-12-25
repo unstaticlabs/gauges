@@ -136,7 +136,12 @@ screen, and its bundle does not contain the preview.
   (`leaveGate.ts`). After "Discard", nothing leaves, also when the answer
   came before the end of the preparation and the screen is still there.
   After "Keep writing", or a box closed with no answer, the send goes on
-  by itself, with one request. A preparation that fails while the
+  by itself, with one request. Two questions can be open at once (a tap
+  on a reminder, or two quick presses on "back", asks again while the
+  first shows; on Android the second box closes the first with no
+  answer, on an iPhone they stack): nothing leaves while at least one is
+  open, and "Discard" or "Leave" on either stops the send for good. A
+  preparation that fails while the
   question shows writes its error at once, behind the question.
 - The merge fails (the time limit, the screen closes, a merge refused):
   nothing leaves, and no request is kept; the text, the image, and the
