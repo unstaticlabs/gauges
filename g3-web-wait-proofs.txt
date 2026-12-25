@@ -1,0 +1,138 @@
+Proofs at d6c6ffa (web build, local emulators, project demo-gauges, demo data only, Chrome headless
+through Playwright). The checks: (cd mobile && npm run lint && npm run typecheck && npm test) and
+(cd backend && npm run typecheck && npm test), all green: mobile 586 tests in 54 suites, 294 of them
+in src/screens/feedback.
+
+== 1. Each rule broken on purpose, one at a time, then the tests of its file run again
+
+M1 picking:false in changeContent: the tests fail
+M2 no guard for image without source: the tests fail
+M3 delete not awaited: the tests fail
+M4 no end() after refusal: the tests fail
+M5 older pick image enters: the tests fail
+M6 older pick refusal ends the wait: the tests fail
+M6b older pick cancel ends the wait: the tests fail
+M7 a press does not end the wait: the tests fail
+M8a sending keeps the old box: the tests fail
+M8b preparing takes the new box: the tests fail
+M8c text does not follow the screenshot: the tests fail
+M9 file takes the screen shapes: the tests fail
+M10 too large stays after removal: the tests fail
+M11a key repeat counts: the tests fail
+M11b listener prevents default: the tests pass, because a passive listener cannot prevent anything (M11d breaks both)
+M11c keyup counts: the tests fail
+M11d not passive, preventDefault: the tests fail
+M11e stopImmediatePropagation: the tests fail
+
+  M1  changeContent writes picking: false (a key typed during the wait would give Send back)
+  M2  "same content" without the check of the source of the image
+  M3  the copy of a refused image deleted without waiting for it
+  M4  no end of the wait after a refused image
+  M5  the image of an older pick goes in the form
+  M6  a refused image of an older pick ends the wait of the newer pick (M6b: a cancel does)
+  M7  a press or a key on the web page does not end the wait
+  M8  the question when leaving: the old question while the request leaves (a); the new one while the
+      screenshot is prepared (b); one text with or without a screenshot (c)
+  M9  the phone file takes the shapes of the screen
+  M10 "too large" stays after the screenshot is removed
+  M11 the listener on the page: a held key that repeats counts (a); preventDefault (b: no effect,
+      the listener is passive; d: not passive and preventDefault); a key let go counts (c);
+      stopImmediatePropagation (e)
+
+== 2. The test browser: the end of the wait on the web
+
+The file dialog is "left unanswered" by catching it in Playwright and never giving it a file: the
+page then gets neither "change" nor "cancel", as in a browser that never reports the cancel. Each
+press is a real press of the mouse at the middle of the element, also when the element is off.
+
+1. A key typed in the message ends the wait, and is kept
+  events while the dialog is open and nothing is done: []
+  after 1.5 s: Send off, "Add a screenshot" turning
+  after the focus moves to the message: Send off, "Add a screenshot" turning
+  the message ends with "ter a week.!"; kept: true
+  after one key: Send on, "Add a screenshot" still
+2. A press on "Add a screenshot" after an unanswered dialog
+  events while the dialog is open and nothing is done: []
+  first press: 1 new file dialog; events: [pointermove, pointerdown, focus]
+  after the first press: Send off, "Add a screenshot" turning
+  the image of that dialog enters the form, and the mark-up screen opens
+3. A press on Send after an unanswered dialog
+  events while the dialog is open and nothing is done: []
+  first press: 1 request left
+  "Sent" shows
+4. The dialog opened with Enter, left unanswered, then a normal pick
+  the dialog opened at the key press
+  events from the key: [keydown, keydown(repeat), keydown(repeat), keyup]
+  events while the dialog is open and nothing is done: []
+  after 1.5 s: Send off, "Add a screenshot" turning
+  the image is in the form and the mark-up screen is open, 55 ms after the pick
+4. The dialog opened with Space, left unanswered, then a normal pick
+  the dialog opened at the key release
+  events from the key: [keydown, keydown(repeat), keydown(repeat), keyup]
+  events while the dialog is open and nothing is done: []
+  after 1.5 s: Send off, "Add a screenshot" turning
+  the image is in the form and the mark-up screen is open, 85 ms after the pick
+5. The time between the pick of the demo image and its entry in the form
+  101, 82, 143, 116, 88 ms (the demo image: 1170 × 2532, 160251 bytes)
+
+The listener: window, capture phase, passive; "pointerdown" and "keydown" only; a keydown with
+repeat is skipped. It is added when a pick starts (createPicker, after the tap that opens the
+dialog) and removed at the first press or key, at the answer of the picker, or when the pick ends.
+On iOS and Android nothing listens (watchPage.ts).
+
+== 3. The test browser: the question when leaving
+
+The request is held by the example feedback service ("slow", 8 seconds). The question is the
+dialog of the browser (window.confirm): "OK" is "Leave" or "Discard", "Cancel" is "Stay" or "Keep
+writing".
+
+  with a screenshot, sending, "Cancel": "Leave while it sends?\n\nYour message and your screenshot are on their way. They can still arrive, and you will not see the reference."
+    the form stays, and "Sent" shows when the send ends
+  with a screenshot, sending, "OK": "Leave while it sends?\n\nYour message and your screenshot are on their way. They can still arrive, and you will not see the reference."
+    the form stays open
+    requests that reached the test server: 1
+  without a screenshot, sending, "Cancel": "Leave while it sends?\n\nYour message is on its way. It can still arrive, and you will not see the reference."
+    the form stays, and "Sent" shows when the send ends
+  with a screenshot, preparing, "Cancel": "Discard your message?\n\nIt is not saved on this device."
+    the form stays, and "Sent" shows when the send ends
+
+Found, not changed here: on the web, after "OK", the header link "Settings, back" asks the question
+again; the form stays. At ab27f8c, "Discard your message?" does the same (6 questions for 5 "OK" in
+a row, then the form stays). It is the same navigation call as before this change.
+
+== 4. A mask drawn tight to what it hides (390 x 844 light, device scales 1, 2, 3)
+
+The demo image is 1170 x 2532; the green block is x 100 to 1071, y 1400 to 1701 (pixels of the image).
+  old  the same gestures as before (to x 1070, y 1700): the mask held is x 99.41 to about 1066.7,
+       y 1398.96 to 1699.56. Its file is d76c01171805dcce2464894a57103798efc1ebea04188800d60f205a312f84ad,
+       the same file as before.
+  tight  gestures to x 1071, y 1701: the pointer gives x 99.41 to 1070.59, y 1398.96 to 1699.56
+       (one CSS pixel of the mark-up screen is about 3.85 pixels of the image). File 739 x 1600,
+       SHA-256 starts 75480bb49c624477.
+On screen, each mask is drawn about 3.2 pixels of the image wider on each side (toScreenMarks).
+
+The tint: the green minus the red of the pixel next to the mask, the greatest along the middle
+three fifths of each edge; "1 px out" is the first pixel outside the dark box, "2 px out" the next.
+The box is (left, right, top, bottom) in pixels of the PNG or of the file; for the file, the last
+two numbers are its size. The file is the same at each device scale.
+
+old   form   x1 box (164, 224, 421, 438) | 1px out L   0 R  84 T  27 B  50 | 2px out L   0 R   0 T   0 B   9
+old   markup x1 box (68, 319, 429, 508) | 1px out L   1 R 100 T   0 B   6 | 2px out L   0 R  99 T   0 B   0
+old   file   x1 box (60, 675, 882, 1075, 739, 1600) | 1px out L   0 R  50 T   0 B   0 | 2px out L   0 R  36 T   0 B   0
+old   form   x2 box (328, 450, 841, 878) | 1px out L   0 R 125 T  11 B  33 | 2px out L   0 R   0 T   0 B   0
+old   markup x2 box (136, 640, 859, 1016) | 1px out L   0 R 201 T   1 B  10 | 2px out L   0 R 133 T   0 B   1
+old   file   x2 box (60, 675, 882, 1075, 739, 1600) | 1px out L   0 R  50 T   0 B   0 | 2px out L   0 R  36 T   0 B   0
+old   form   x3 box (493, 675, 1261, 1317) | 1px out L  12 R  53 T   0 B  22 | 2px out L   0 R 102 T   0 B   0
+old   markup x3 box (204, 961, 1288, 1525) | 1px out L   0 R 236 T   0 B   4 | 2px out L   0 R 153 T   0 B   1
+old   file   x3 box (60, 675, 882, 1075, 739, 1600) | 1px out L   0 R  50 T   0 B   0 | 2px out L   0 R  36 T   0 B   0
+tight form   x1 box (164, 225, 421, 438) | 1px out L   0 R   0 T  27 B  50 | 2px out L   0 R   0 T   0 B   9
+tight markup x1 box (68, 320, 429, 508) | 1px out L   1 R  39 T   0 B   6 | 2px out L   0 R   2 T   0 B   0
+tight file   x1 box (60, 678, 882, 1075, 739, 1600) | 1px out L   0 R   0 T   0 B   0 | 2px out L   0 R   0 T   0 B   0
+tight form   x2 box (328, 450, 841, 878) | 1px out L   0 R  49 T  11 B  33 | 2px out L   0 R   0 T   0 B   0
+tight markup x2 box (136, 642, 859, 1016) | 1px out L   0 R   7 T   1 B  10 | 2px out L   0 R   0 T   0 B   1
+tight file   x2 box (60, 678, 882, 1075, 739, 1600) | 1px out L   0 R   0 T   0 B   0 | 2px out L   0 R   0 T   0 B   0
+tight form   x3 box (493, 676, 1261, 1317) | 1px out L  12 R  49 T   0 B  22 | 2px out L   0 R   0 T   0 B   0
+tight markup x3 box (204, 964, 1288, 1525) | 1px out L   0 R   0 T   0 B   4 | 2px out L   0 R   0 T   0 B   1
+tight file   x3 box (60, 678, 882, 1075, 739, 1600) | 1px out L   0 R   0 T   0 B   0 | 2px out L   0 R   0 T   0 B   0
+
+Images: 390x844-light-scale<1|2|3>-mask-<old|tight>-<form|markup>.png. Images 02 and 13 are unchanged.

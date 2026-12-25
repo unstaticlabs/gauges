@@ -43,6 +43,8 @@ Both merges still draw toPixelMarks(marks, size); MASK_MARGIN stays 2.
 
 On screen, image 02 at 390 x 844 light: the green tint of the pixels next to the mask was 142 on the
 right and 38 at the bottom before; it is 0 on each side now (390 x 844 and 1440 x 900, light).
+That 0 is for the new demo rectangle, which goes about 30 pixels beyond the block on each side: no
+edge of that mask is near the block. For a mask drawn tight to the block, see g3-web-wait-proofs.txt.
 
 == 3. "Remove the screenshot" under "too large"
 

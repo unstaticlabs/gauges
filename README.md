@@ -16,3 +16,8 @@ Each file is named `<width>x<height>-<light|dark>-<step>.png`, at a device scale
 - `<size>-<scheme>-13-markup-mask.png`: the mark-up screen with the mask.
 
 Images 01 and 03 to 07, 09 to 11 still show the earlier demo mask. `g3-third-pass-proofs.txt` has the measure of the file, the byte check, and each rule broken on purpose.
+
+## The end of the wait on the web, the question when leaving, and a tight mask (`d6c6ffa`)
+
+- `390x844-light-scale<1|2|3>-mask-<old|tight>-<form|markup>.png`: the form preview and the mark-up screen at device scales 1, 2 and 3. "old" is the earlier demo mask (its right edge stops short of the block); "tight" is a mask drawn as close to the green block as the pointer allows.
+- `g3-web-wait-proofs.txt`: each new rule broken on purpose, what the test browser showed for the file dialog left unanswered and for the question when leaving, and the tint next to each edge of both masks, on screen and in the file.
