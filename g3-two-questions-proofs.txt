@@ -1,0 +1,72 @@
+Proofs: two leave questions open at once, and three rules of the screenshot copy.
+Code at d197bc4. Each rule is broken alone, the tests of mobile/src/screens/feedback run, then the code is restored.
+With every rule in place: 23 suites, 319 tests pass (307 before these tests).
+The first block is leaveGate.ts as it was at 7acfbd7: tests i and j fail there.
+(Jest prints each failure twice: once in the run, once in the summary.)
+
+=== Gate keeps one yes/no (leaveGate.ts as at 7acfbd7)
+--- change: asking = true/false instead of counting open questions
+  ● the question when leaving is open while the screenshot is prepared › i. a second question closes the first with no answer (Android): nothing is sent; then "Discard": nothing is ever sent
+    Expected number of calls: 0
+    Received number of calls: 1
+  ● the question when leaving is open while the screenshot is prepared › j. two questions stacked (iPhone): "Keep writing" on one sends nothing; "Keep writing" on the other sends one request, up to "Sent"
+    Expected number of calls: 0
+    Received number of calls: 1
+  ● the question when leaving is open while the screenshot is prepared › i. a second question closes the first with no answer (Android): nothing is sent; then "Discard": nothing is ever sent
+    Expected number of calls: 0
+    Received number of calls: 1
+  ● the question when leaving is open while the screenshot is prepared › j. two questions stacked (iPhone): "Keep writing" on one sends nothing; "Keep writing" on the other sends one request, up to "Sent"
+    Expected number of calls: 0
+    Received number of calls: 1
+Tests:       2 failed, 317 passed, 319 total
+
+=== submit.ts: no check that the form is open after the wait
+--- change: line 73 removed: if (!deps.isOpen()) return null;
+  ● the question when leaving is open while the screenshot is prepared › k. the form closes while the answer is awaited, then the box closes with no answer: nothing is sent
+    Received: {"draft": {"email": "", "includeSupportCode": true, "kind": "problem", "message": ""}, "picking": false, "prepared": null, "reference": "00000000-0000-4000-8000-000000000039", "screenshot": null, "sentEmail": null, "sentReference": "00000000-0000-4000-8000-000000000038", "status": "sent", "unconfirmed": []}
+  ● the question when leaving is open while the screenshot is prepared › k. the form closes while the answer is awaited, then the box closes with no answer: nothing is sent
+    Received: {"draft": {"email": "", "includeSupportCode": true, "kind": "problem", "message": ""}, "picking": false, "prepared": null, "reference": "00000000-0000-4000-8000-000000000039", "screenshot": null, "sentEmail": null, "sentReference": "00000000-0000-4000-8000-000000000038", "status": "sent", "unconfirmed": []}
+Tests:       1 failed, 318 passed, 319 total
+
+=== submit.ts: onSent after any answer
+--- change: if (sending.screenshot) deps.onSent?.(...)
+  ● the copy of the screenshot after the answer (`onSent`) › the send ends with "failed": the screenshot stays in the form, and its copy is kept
+    Expected number of calls: 0
+    Received number of calls: 1
+  ● the copy of the screenshot after the answer (`onSent`) › the send ends with "offline": the screenshot stays in the form, and its copy is kept
+    Expected number of calls: 0
+    Received number of calls: 1
+  ● the copy of the screenshot after the answer (`onSent`) › the send ends with "rateLimited": the screenshot stays in the form, and its copy is kept
+    Expected number of calls: 0
+    Received number of calls: 1
+  ● the copy of the screenshot after the answer (`onSent`) › the send ends with "failed": the screenshot stays in the form, and its copy is kept
+    Expected number of calls: 0
+    Received number of calls: 1
+  ● the copy of the screenshot after the answer (`onSent`) › the send ends with "offline": the screenshot stays in the form, and its copy is kept
+    Expected number of calls: 0
+    Received number of calls: 1
+  ● the copy of the screenshot after the answer (`onSent`) › the send ends with "rateLimited": the screenshot stays in the form, and its copy is kept
+    Expected number of calls: 0
+    Received number of calls: 1
+Tests:       3 failed, 316 passed, 319 total
+
+=== draft.ts: Sent keeps the other requests of its image
+--- change: unconfirmed: rest,
+  ● the memory of the kept requests › "Sent" drops the other kept requests of its image; the requests with no image stay
+    - Expected  -  1
+    + Received  + 56
+  ● the memory of the kept requests › "Sent" drops the other kept requests of its image; the requests with no image stay
+    - Expected  -  1
+    + Received  + 56
+Tests:       1 failed, 318 passed, 319 total
+
+=== discardImage.web.ts: the blob: address is not freed
+--- change: URL.revokeObjectURL(image.uri) removed
+  ● the temporary address of a picked image, on the web › a `blob:` address is freed once, and nothing of the file stays
+    Expected number of calls: 1
+    Received number of calls: 0
+  ● the temporary address of a picked image, on the web › a `blob:` address is freed once, and nothing of the file stays
+    Expected number of calls: 1
+    Received number of calls: 0
+Tests:       1 failed, 318 passed, 319 total
+
