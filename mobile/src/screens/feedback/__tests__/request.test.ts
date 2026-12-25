@@ -3,6 +3,7 @@ import {
   buildFeedbackRequest,
   EMAIL_MAX_LENGTH,
   type FeedbackDraft,
+  hasSameContent,
   isEmailValid,
   isSendable,
   leavesYourPhone,
@@ -113,5 +114,21 @@ describe('the email', () => {
   it.each(['sam', 'sam@', 'sam@example', 'sam @example.com', `${'a'.repeat(250)}@b.cd`])('refuses %p', (email) => {
     expect(isEmailValid(email)).toBe(false);
     expect(isSendable(draft({ email }))).toBe(false);
+  });
+});
+
+describe('"same content" for a kept request with an image', () => {
+  const SHOT = { image: { uri: 'file:///demo-cache/ImagePicker/1F2E3D4C-demo.jpg', width: 1170, height: 2532 }, marks: [] };
+  const withImage = buildFeedbackRequest(draft(), CONTEXT, REFERENCE, { base64: 'AAAA', source: SHOT });
+
+  it('the same text and the same screenshot: the same content', () => {
+    expect(hasSameContent(draft(), withImage, SHOT)).toBe(true);
+    expect(hasSameContent(draft({ message: 'Another text.' }), withImage, SHOT)).toBe(false);
+  });
+
+  it('an image with no screenshot to say where it comes from is never the same content, even with the same text', () => {
+    const { screenshot: _source, ...withoutSource } = withImage;
+    expect(withoutSource.fields.some((field) => field.key === 'image_jpeg_base64')).toBe(true);
+    expect(hasSameContent(draft(), withoutSource, null)).toBe(false);
   });
 });

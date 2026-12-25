@@ -163,9 +163,12 @@ export function hasSameContent(
   const context = { appVersion: values.app_version, platform: values.platform };
   const text = buildFeedbackRequest(draft, context, request.reference);
   if (values.image_jpeg_base64 === undefined) return text.body === request.body;
+  // An image with no screenshot to say where it comes from is never the same content.
+  if (!request.screenshot) return false;
   // With an image, the body is the text fields, then the image that the
   // request already carries: the same text fields, in the same order, give
-  // the same bytes. The image is not written again at each keystroke.
+  // the same bytes. So the comparison trusts the fields, and does not read
+  // the body again: the image is not written again at each keystroke.
   const kept = request.fields.filter((field) => field.key !== 'image_jpeg_base64');
   return JSON.stringify(text.fields) === JSON.stringify(kept);
 }
