@@ -24,6 +24,12 @@ export interface SubmitDeps {
   onState: (state: FormState) => void;
   /** `false` once the form closed: a merge that ends then sends nothing. */
   isOpen: () => boolean;
+  /**
+   * Resolves once no question to leave the form is open: `true` when the
+   * user chose to leave (`createLeaveGate().wait`). After the merge, the
+   * send waits for it, and sends nothing when the user left.
+   */
+  leaving?: () => Promise<boolean>;
   /** Called after "Sent" with the screenshot that left with the message: the form deletes its copy. */
   onSent?: (screenshot: ScreenshotDraft) => void;
 }
@@ -33,6 +39,12 @@ export interface SubmitDeps {
  * content has no request yet, build the request one time, send it, and
  * read the answer. One send at a time: a tap while one runs does nothing,
  * so a double tap gives one merge and one request.
+ *
+ * The request leaves only once no question to leave the form is open
+ * (`leaving`): on a phone, the screenshot can finish its preparation while
+ * the question shows, and the form stays "preparing" until the answer.
+ * "Discard" or "Leave", given before or after the end of the preparation,
+ * stops the send; "Keep writing" lets it go on, with no second tap.
  */
 export function createSubmitter(deps: SubmitDeps) {
   let running = false;
@@ -56,6 +68,8 @@ export function createSubmitter(deps: SubmitDeps) {
             deps.onState(failed);
             return failed;
           }
+          if (!deps.isOpen()) return null;
+          if (deps.leaving && (await deps.leaving())) return null;
           if (!deps.isOpen()) return null;
         }
         const sending = startSending(current, deps.context, image);

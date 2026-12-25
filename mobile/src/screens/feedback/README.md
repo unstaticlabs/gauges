@@ -28,6 +28,7 @@ screen, and its bundle does not contain the preview.
 | `pick.ts` | What one tap on "Add a screenshot" does, without React: Send waits for the end of the last pick, the image of any pick goes in the form when it can, and an image that comes when the form cannot take it changes nothing and loses its copy. |
 | `pageAction.ts`, `watchPage.ts`, `watchPage.web.ts` | On the web only: the next press or key on the page ends the wait for a picked image. On iOS and Android, nothing listens. |
 | `leavePrompt.ts` | The question asked when the user leaves the form, for the state of the form, without React. |
+| `leaveGate.ts` | The question when leaving, as Send sees it: no request leaves while it shows, nor after "Discard". |
 | `submit.ts` | What one tap on Send does, without React: the merge if the content has no request yet, the request built one time, the send, and the answer. One send at a time. |
 | `cleanup.ts` | What the form deletes of a screenshot, and when. |
 | `removeScreenshot.ts` | The one path of each "Remove", without React: the question, the delete of the copy, and the screenshot out of the form. |
@@ -129,6 +130,14 @@ screen, and its bundle does not contain the preview.
   and "Stay" is the default answer. After "Sent", no question. The
   first "Leave" or "Discard" closes the form; after "Stay" or "Keep
   writing", the next try asks again.
+- While the question shows, no request leaves, even when the screenshot
+  is ready: on a phone, the question does not pause the app. The form
+  stays on "Preparing your screenshot…" until the answer
+  (`leaveGate.ts`). After "Discard", nothing leaves, also when the answer
+  came before the end of the preparation and the screen is still there.
+  After "Keep writing", or a box closed with no answer, the send goes on
+  by itself, with one request. A preparation that fails while the
+  question shows writes its error at once, behind the question.
 - The merge fails (the time limit, the screen closes, a merge refused):
   nothing leaves, and no request is kept; the text, the image, and the
   marks stay, and Send tries again. The image stays too large

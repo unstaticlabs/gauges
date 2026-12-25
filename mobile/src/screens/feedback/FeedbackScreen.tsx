@@ -41,6 +41,7 @@ import {
 import { askToRemoveScreenshot } from './removeScreenshot';
 import { ScreenshotField, screenshotRemoval } from './ScreenshotField';
 import { sendFeedback } from './send';
+import { createLeaveGate, type LeaveGate } from './leaveGate';
 import { createSubmitter } from './submit';
 import { useAnnouncer } from './useAnnouncer';
 import { watchPage } from './watchPage';
@@ -145,7 +146,9 @@ function FeedbackForm({ url }: { url: string }) {
   );
   useScreenshotCleanup(current);
 
-  const { leave } = useLeavePrompt(leavePrompt(form, ON_WEB) !== null, () => leavePrompt(current.current, ON_WEB));
+  // The question when leaving, as Send sees it: no request leaves while it shows, nor after "Discard".
+  const [gate] = useState(createLeaveGate);
+  const { leave } = useLeavePrompt(leavePrompt(form, ON_WEB) !== null, () => leavePrompt(current.current, ON_WEB), gate);
   const { announce, region } = useAnnouncer('feedback-live');
   useSendAnnouncement(form.status, form.screenshot !== null, announce);
 
@@ -191,6 +194,7 @@ function FeedbackForm({ url }: { url: string }) {
         if (mounted.current) write(next);
       },
       isOpen: () => mounted.current,
+      leaving: gate.wait,
       // The screenshot left with the message: its copy leaves the device.
       onSent: (screenshot) => void screenshotCleanup.left(screenshot),
     });
@@ -598,8 +602,11 @@ function moveFocus(element: HostInstance | null) {
  * even for the action it refused: so the way out lifts the protection and
  * calls `repeat`, which repeats the refused action once. `released` is not
  * `leaving`: it closes nothing by itself, so the form goes back once only.
+ *
+ * The question and its answer also go to `gate`: Send waits for the answer
+ * before the request leaves, and sends nothing after "Discard" or "Leave".
  */
-function useLeavePrompt(asks: boolean, ask: () => ConfirmOptions | null): { leave: () => void } {
+function useLeavePrompt(asks: boolean, ask: () => ConfirmOptions | null, gate: LeaveGate): { leave: () => void } {
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
   const [released, setReleased] = useState(false);
@@ -611,10 +618,13 @@ function useLeavePrompt(asks: boolean, ask: () => ConfirmOptions | null): { leav
     };
     const question = ask();
     if (!question) {
+      gate.left();
       go();
       return;
     }
+    gate.asked();
     void confirm(question).then((ok) => {
+      gate.answered(ok);
       if (ok) go();
     });
   });
