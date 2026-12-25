@@ -161,8 +161,8 @@ picker for nothing else. It deletes that copy with `discardPickedImage`:
   `removeScreenshot.ts`);
 - when the picked file cannot be opened;
 - when the picked image comes when the form cannot take it: a send runs,
-  the message is sent, the form closed, a screenshot is in the form, or a
-  newer pick started (`pick.ts`);
+  the message is sent, the form closed, or a screenshot is in the form
+  (`pick.ts`);
 - when the feedback form closes, and after the message is sent
   (`cleanup.ts`; the development preview deletes it when the page closes).
 
