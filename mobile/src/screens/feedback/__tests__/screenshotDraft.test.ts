@@ -163,6 +163,23 @@ describe('the memory of the kept requests', () => {
     expect(replaced.unconfirmed).toEqual([]);
   });
 
+  it('"Sent" drops the other kept requests of its image; the requests with no image stay', () => {
+    let state = withMessage(openForm(newReference), 'Text only');
+    state = failedSend(state);
+    const textOnly = state.unconfirmed[0];
+    state = editScreenshot(state, shot('file:///a.jpg'), newReference);
+    state = failedSend(withMessage(state, 'With an image'));
+    expect(imageRequests(state)).toHaveLength(1);
+
+    const sending = startSending(startPreparing(withMessage(state, 'With an image, again')), CONTEXT, merge(state.screenshot!));
+    expect(sending.status).toBe('sending');
+    expect(imageRequests(sending)).toHaveLength(2);
+    const sent = finishSending(sending, 'sent', newReference);
+    expect(sent.status).toBe('sent');
+    expect(imageRequests(sent)).toEqual([]);
+    expect(sent.unconfirmed).toEqual([textOnly]);
+  });
+
   it('requests with no image are not limited', () => {
     let state = openForm(newReference);
     for (const message of ['One', 'Two', 'Three', 'Four', 'Five']) state = failedSend(withMessage(state, message));

@@ -5,6 +5,7 @@
 import { editDraft, editScreenshot, type FormState, openForm } from '../draft';
 import type { ScreenshotDraft } from '../markup';
 import type { FeedbackRequest } from '../request';
+import type { SendOutcome } from '../send';
 import { createSubmitter } from '../submit';
 
 const CONTEXT = { appVersion: '2.0.0', platform: 'android' as const };
@@ -43,6 +44,42 @@ describe('the time limit of the send, from the tap on Send', () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][1]).toBe(30_000);
   });
+});
+
+describe('the copy of the screenshot after the answer (`onSent`)', () => {
+  const sendWith = async (outcome: SendOutcome) => {
+    const onSent = jest.fn();
+    const send = jest.fn(async (_request: FeedbackRequest, _timeoutMs: number) => outcome);
+    const submitter = createSubmitter({
+      context: CONTEXT,
+      merge: async () => ({ base64: 'AAAA' }),
+      send,
+      newReference,
+      onState: () => {},
+      isOpen: () => true,
+      onSent,
+    });
+    const done = await submitter.submit(editScreenshot(text('The gauge did not turn red.'), SCREENSHOT, newReference));
+    expect(send).toHaveBeenCalledTimes(1);
+    return { done, onSent };
+  };
+
+  it('"Sent": the form deletes the copy of the screenshot that left', async () => {
+    const { done, onSent } = await sendWith('sent');
+    expect(done?.status).toBe('sent');
+    expect(onSent).toHaveBeenCalledTimes(1);
+    expect(onSent).toHaveBeenCalledWith(SCREENSHOT);
+  });
+
+  it.each<SendOutcome>(['failed', 'offline', 'rateLimited'])(
+    'the send ends with "%s": the screenshot stays in the form, and its copy is kept',
+    async (outcome) => {
+      const { done, onSent } = await sendWith(outcome);
+      expect(done?.status).not.toBe('sent');
+      expect(done?.screenshot).toEqual(SCREENSHOT);
+      expect(onSent).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('a tap that cannot send', () => {
