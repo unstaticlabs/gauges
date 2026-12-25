@@ -42,14 +42,18 @@ describe('the end of the wait on the web', () => {
     expect(onAction).toHaveBeenCalledTimes(1);
   });
 
-  it('the press or the key keeps its effect: nothing is prevented or stopped', () => {
+  it.each(['pointerdown', 'keydown'])('the %s keeps its effect: nothing is prevented or stopped', (type) => {
     const page = new EventTarget();
+    const onAction = jest.fn();
     const after = jest.fn();
-    listenForPageAction(page, jest.fn());
-    page.addEventListener('keydown', after);
-    const key = event('keydown');
-    expect(page.dispatchEvent(key)).toBe(true);
-    expect(key.defaultPrevented).toBe(false);
+    listenForPageAction(page, onAction);
+    page.addEventListener(type, after);
+    const action = event(type);
+    expect(page.dispatchEvent(action)).toBe(true);
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(action.defaultPrevented).toBe(false);
+    // A plain EventTarget has no parent to show the propagation: its flag does.
+    expect(action.cancelBubble).toBe(false);
     expect(after).toHaveBeenCalledTimes(1);
   });
 

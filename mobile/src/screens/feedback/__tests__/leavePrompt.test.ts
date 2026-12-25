@@ -72,6 +72,10 @@ describe('the question when the user leaves the form', () => {
     const sent = finishSending(startSending(withMessage(), CONTEXT), 'sent', newReference);
     expect(sent.status).toBe('sent');
     expect(leavePrompt(sent, false)).toBeNull();
+    // "Sent" empties the form; set by hand, a text and a screenshot still ask nothing after "Sent".
+    const sentWithContent: FormState = { ...withShot(withMessage()), status: 'sent' };
+    expect(leavePrompt(sentWithContent, false)).toBeNull();
+    expect(leavePrompt(sentWithContent, true)).toBeNull();
   });
 
   it('an empty form: no question; on the web, the text says "device"', () => {

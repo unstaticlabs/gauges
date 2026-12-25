@@ -78,7 +78,8 @@ export interface FormState {
   /**
    * `true` from the tap on "Add a screenshot" until the picked image is in
    * the form, refused, or the pick ends with no image. On an iPhone, the
-   * picker closes before the image is ready. Send cannot start meanwhile.
+   * picker closes before the image is ready. On the web, the next press or
+   * key on the page ends it too (`pick.ts`). Send cannot start meanwhile.
    */
   picking: boolean;
 }
