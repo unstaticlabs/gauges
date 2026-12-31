@@ -35,6 +35,7 @@ export function Segmented<T extends string | number>({ options, value, onChange,
             key={String(option.value)}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
+            aria-checked={selected}
             accessibilityLabel={option.accessibilityLabel ?? option.label}
             onPress={() => onChange(option.value)}
             testID={option.testID}

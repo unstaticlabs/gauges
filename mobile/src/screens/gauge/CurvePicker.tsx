@@ -55,6 +55,7 @@ export function CurvePicker({ value, onChange, footer }: CurvePickerProps) {
               key={curve}
               accessibilityRole="radio"
               accessibilityState={{ checked: selected }}
+              aria-checked={selected}
               accessibilityLabel={`${text.label}. ${text.help}`}
               onPress={() => onChange(curve)}
               testID={`curve-${curve}`}

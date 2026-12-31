@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
-import { activeGauges, type Gauge, planReminders, type PlannedReminder, reminderTimes, type TimeOfDay } from '@/domain';
+import { activeGauges, type Gauge, type PlannedReminder, reminderTimes, type TimeOfDay } from '@/domain';
 import { t } from '@/i18n';
 import {
   configureForeground,
@@ -11,9 +11,9 @@ import {
   isStillDue,
   logPending,
   onReminderTap,
+  planPending,
   parseReminderSettings,
   type PermissionState,
-  REMINDER_DAYS,
   REMINDER_TEST_MINUTES,
   type ReminderSettings,
   type ReminderSync,
@@ -36,8 +36,8 @@ export interface Reminders {
   /** `null` until the app knows it. */
   permission: PermissionState | null;
   /**
-   * The next reminder for the live data, `null` when nothing turns red in
-   * the next days, and `undefined` while the gauges load.
+   * The next reminder for the live data, `null` when nothing turns red,
+   * and `undefined` while the gauges load.
    */
   next: PlannedReminder | null | undefined;
   /**
@@ -166,7 +166,7 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
 
   const next = useMemo(() => {
     if (uid === null || gaugeList === null) return undefined;
-    return planReminders({ gauges: gaugeList, userId: uid, now, timeOfDay: settings.time, days: REMINDER_DAYS })[0] ?? null;
+    return planPending({ gauges: gaugeList, userId: uid, now, timeOfDay: settings.time })[0] ?? null;
   }, [uid, gaugeList, now, settings.time]);
 
   /** Shows the system prompt. A refusal turns reminders off, so that nothing nags. */

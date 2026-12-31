@@ -8,6 +8,7 @@ import {
   isStillDue,
   MAX_PENDING,
   reconcile,
+  REMINDER_DAYS,
   syncOnce,
   type SyncInput,
 } from '../sync';
@@ -76,8 +77,31 @@ describe('desiredReminders', () => {
   it('never gives more than the limit, far below the 64 of iOS', () => {
     const old = makeGauge({ id: 'old', executions: [{ at: NOW - 100 * DAY_MS, by: 'u1' }] });
     const desired = desiredReminders(input({ gauges: [old] }), NOW, en);
-    expect(desired).toHaveLength(MAX_PENDING);
+    expect(desired).toHaveLength(REMINDER_DAYS);
     expect(MAX_PENDING).toBeLessThan(64);
+  });
+
+  it('plans one reminder for a long chore that turns red after the daily days', () => {
+    // A linear gauge of 90 days is red from 81 days after the last execution.
+    const filter = makeGauge({ id: 'filter', name: 'Filter', repeatDays: 90, executions: [{ at: NOW, by: 'u1' }] });
+    const desired = desiredReminders(input({ gauges: [filter] }), NOW, en);
+    expect(desired).toHaveLength(1);
+    expect(desired[0]).toMatchObject({ at: local(5, 10 + 81, 18), body: 'Filter' });
+  });
+
+  it('keeps the soonest later reminders when there are more than the limit', () => {
+    const gauges = Array.from({ length: 100 }, (_, i) =>
+      makeGauge({ id: `g${i}`, repeatDays: 30 + i * 3, executions: [{ at: NOW, by: 'u1' }] }),
+    );
+    const desired = desiredReminders(input({ gauges }), NOW, en);
+    expect(desired).toHaveLength(MAX_PENDING - REMINDER_DAYS);
+    expect(desired.map((r) => r.at)).toEqual(desired.map((r) => r.at).sort((a, b) => a - b));
+    expect(desired[0].gaugeIds).toEqual(['g0']);
+  });
+
+  it('gives the longest possible chore its reminder', () => {
+    const long = makeGauge({ repeatDays: 3650, curve: 'late', executions: [{ at: NOW, by: 'u1' }] });
+    expect(desiredReminders(input({ gauges: [long] }), NOW, en)).toHaveLength(1);
   });
 
   it('gives nothing with no user or no gauges', () => {

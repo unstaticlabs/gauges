@@ -25,17 +25,22 @@ text comes from `src/i18n/reminders.ts` and `t.reminders`.
 
 ## How a sync works
 
-1. `planReminders` (in `src/domain`) gives the days in the next 14 days
-   that have a red gauge at the reminder time. It leaves out archived
-   gauges, paused gauges, gauges that the user muted, and gauges of other
-   users.
+1. `planPending` (in `sync.ts`, with `planReminders` of `src/domain`) gives
+   the days in the next 14 days that have a red gauge at the reminder time.
+   Then it adds, for each gauge that turns red later, the first day on which
+   it is red. So a chore of 90 days gets a reminder also when you do not
+   open the app. It leaves out archived gauges, paused gauges, gauges that
+   the user muted, and gauges of other users.
 2. Each day becomes one request with the ID `gauges.reminder.<time>`.
 3. `reconcile` reads the pending requests of the app (only the IDs with
    that prefix). It cancels each one that is not in the plan or has another
    text, and schedules each one that is missing.
 
-A second sync with the same data changes nothing. The app keeps 14 requests
-at most. iOS keeps 64 for each app.
+A second sync with the same data changes nothing. The app keeps 60 requests
+at most. iOS keeps 64 for each app, and Android permits 500 alarms.
+
+A later reminder comes one time. After the first 14 days, the app must run
+again to make new daily reminders.
 
 ## When a sync runs
 
@@ -106,7 +111,7 @@ SDK 58 has `expo-background-task` (BGTaskScheduler on iOS, WorkManager on
 Android). The app does not use it:
 
 - A sync from the local Firestore cache gives the same plan: the cache
-  changes only while the app runs, and the plan already covers 14 days.
+  changes only while the app runs, and the plan already covers the later red days.
   A useful task must read from the server in a headless start, with the
   auth state restored. This adds parts that can fail.
 - On iOS, the system picks the time of the task, often at night while the

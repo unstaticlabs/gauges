@@ -3,6 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { GREEN_ABOVE, ORANGE_ABOVE } from '../../domain/tone';
+import { t } from '../../i18n';
 import { useTheme } from '../theme';
 import { clampLevel } from './gaugeTone';
 
@@ -51,8 +52,12 @@ export function Gauge({ level, height = 14, duration = 900, accessibilityLabel, 
   return (
     <View
       accessibilityRole="progressbar"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? t.gauge.levelLabel}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(value) }}
+      // The website reads these, not `accessibilityValue`.
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(value)}
       style={[
         styles.track,
         { height, padding: inset, borderRadius: theme.radius.full, backgroundColor: theme.colors.gaugeTrack },

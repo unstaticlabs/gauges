@@ -22,6 +22,7 @@ import { useTheme } from '@/ui/theme';
 
 import { MemberAvatars } from '../labels/MemberAvatars';
 import { DoneBurst } from './DoneBurst';
+import { startDone } from './doneMoment';
 import { anyRowOpen, closeOpenRow, rowClosed, rowOpened } from './openRow';
 import { type RowAction, rowMenuActions, swipeLeftActions, swipeRightAction } from './rowActions';
 import {
@@ -36,10 +37,6 @@ import {
 } from './swipe';
 import type { GaugeActions } from './useGaugeActions';
 
-/** The time of the fill animation before the app writes the execution. */
-export const DONE_ANIMATION_MS = 700;
-/** The time the row keeps the done look. Then it moves to its new place. */
-const DONE_HOLD_MS = 1600;
 const SNAP = { duration: 180 };
 /**
  * The colors of the buttons that a swipe to the left shows. They are the
@@ -48,6 +45,11 @@ const SNAP = { duration: 180 };
  */
 const ACTION_COLORS = { pause: '#6B6B6B', archive: '#6B6B6B', edit: '#0A6FD6' } as const;
 const IS_WEB = Platform.OS === 'web';
+/**
+ * The swipe buttons are behind the row. On the website, they stay out of the
+ * Tab order and the screen reader: the menu button has the same actions.
+ */
+const HIDDEN_ON_WEB = IS_WEB ? ({ tabIndex: -1, 'aria-hidden': true } as const) : {};
 
 export interface GaugeRowProps {
   gauge: GaugeData;
@@ -60,7 +62,7 @@ export interface GaugeRowProps {
    * resumes the gauge in place of "Done".
    */
   paused?: boolean;
-  /** Called after the fill animation, with the time of the action. */
+  /** Called at the tap, with the time of the action. The animation runs after it. */
   onDone: (gauge: GaugeData, at: number) => void;
   actions: GaugeActions;
   /** Called after the first swipe that does something. The home screen then stops the hint. */
@@ -146,8 +148,10 @@ export const GaugeRow = memo(function GaugeRow({
     setDoneAt(at);
     doneHaptic();
     timers.current.push(
-      setTimeout(() => onDone(gauge, at), DONE_ANIMATION_MS),
-      setTimeout(() => setDoneAt(null), DONE_HOLD_MS),
+      startDone(
+        () => onDone(gauge, at),
+        () => setDoneAt(null),
+      ),
     );
   };
 
@@ -373,6 +377,7 @@ function DonePanel({ offset, resume, onPress }: { offset: SharedValue<number>; r
       <Pressable
         accessible={false}
         importantForAccessibility="no-hide-descendants"
+        {...HIDDEN_ON_WEB}
         onPress={onPress}
         style={[styles.doneButton, { gap: spacing.xs }]}
         testID={resume ? 'row-resume' : 'row-done'}
@@ -446,6 +451,7 @@ function ActionButton({
       <Pressable
         accessible={false}
         importantForAccessibility="no-hide-descendants"
+        {...HIDDEN_ON_WEB}
         onPress={onPress}
         style={[styles.actionButton, { gap: spacing.xs }]}
         testID={testID}

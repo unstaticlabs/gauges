@@ -17,7 +17,19 @@ export interface ReminderPlanInput {
   timeOfDay: TimeOfDay;
   /** The number of reminder times to check. The default is 14. */
   days?: number;
+  /**
+   * The most reminders to add after those `days`, so that a long chore gets
+   * one too. Each is the first reminder time at which a gauge is red, for a
+   * gauge that is not red in the `days` before. The default is 0.
+   */
+  later?: number;
 }
+
+/**
+ * The reminder times that `later` searches. The longest gauge (3650 days) is
+ * empty after 4380 days, so it turns red before that.
+ */
+const LATER_HORIZON_TIMES = 4400;
 
 export interface PlannedReminder {
   /** The reminder time, in milliseconds since the Unix epoch. */
@@ -54,6 +66,22 @@ export function reminderTimes(now: number, timeOfDay: TimeOfDay, days: number): 
 }
 
 /**
+ * The index of the first time in `times`, from `from` on, at which the gauge
+ * is red, or `null`. A level only goes down with time, so a binary search
+ * is enough.
+ */
+function firstRedIndex(gauge: Gauge, times: readonly number[], from: number): number | null {
+  let low = from;
+  let high = times.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (isRed(rateGauge(gauge, times[middle]).level)) high = middle;
+    else low = middle + 1;
+  }
+  return low < times.length ? low : null;
+}
+
+/**
  * Plans the reminders for one user. For each reminder time, the plan lists
  * the active gauges that are red at that time, in the order of the home
  * list (the worst first). It assumes that nobody does
@@ -67,6 +95,7 @@ export function planReminders({
   now,
   timeOfDay,
   days = 14,
+  later = 0,
 }: ReminderPlanInput): PlannedReminder[] {
   const candidates = gauges.filter(
     (gauge) =>
@@ -75,8 +104,21 @@ export function planReminders({
       gauge.members.includes(userId) &&
       !gauge.mutedBy.includes(userId),
   );
+  const window = Math.max(0, Math.floor(days));
+  const extra = Math.max(0, Math.floor(later));
+  const times = reminderTimes(now, timeOfDay, extra > 0 ? Math.max(window, LATER_HORIZON_TIMES) : window);
+  const wanted = times.slice(0, window);
+  if (extra > 0) {
+    // A gauge that is red at the last time of the window has its reminders there.
+    const firstDays = candidates
+      .filter((gauge) => window === 0 || !isRed(rateGauge(gauge, times[window - 1]).level))
+      .map((gauge) => firstRedIndex(gauge, times, window))
+      .filter((index): index is number => index !== null);
+    const sorted = [...new Set(firstDays)].sort((a, b) => a - b).slice(0, extra);
+    wanted.push(...sorted.map((index) => times[index]));
+  }
   const plan: PlannedReminder[] = [];
-  for (const at of reminderTimes(now, timeOfDay, Math.max(0, Math.floor(days)))) {
+  for (const at of wanted) {
     const red = candidates
       .map((gauge) => rateGauge(gauge, at))
       .filter((entry) => isRed(entry.level))
